@@ -1,59 +1,72 @@
-import os
-import sys
 from datetime import datetime, timedelta
 import random
 
-# Make sure we import from the backend package
+from backend import config
 from backend.database import SessionLocal, engine
 from backend.models import User, HostelBlock, Room, Base, Reading, Anomaly, Alert, IoTDevice
 from backend.utils import get_password_hash
 
 
 def seed_db():
-    random.seed(42)
-    print("Creating tables...")
+    config.ensure_database_storage_ready()
     Base.metadata.create_all(bind=engine)
 
     db = SessionLocal()
     try:
-        # Check if seeded
-        if db.query(User).first():
-            print("Database already seeded.")
+        # Ensure hostel blocks and rooms exist idempotently
+        blocks = db.query(HostelBlock).order_by(HostelBlock.id.asc()).all()
+        if not blocks:
+            print("Seeding hostel blocks and rooms (Blocks A, B, C)...")
+            for b_name in ["A", "B", "C"]:
+                block = HostelBlock(name=b_name)
+                db.add(block)
+                blocks.append(block)
+            db.commit()
+            for block in blocks:
+                db.refresh(block)
+
+        rooms = db.query(Room).order_by(Room.id.asc()).all()
+        if not rooms:
+            for block in blocks:
+                for i in range(1, 11):
+                    room = Room(block_id=block.id, room_number=f"{block.name}{i:03d}", capacity=2)
+                    db.add(room)
+                    rooms.append(room)
+            db.commit()
+            for room in rooms:
+                db.refresh(room)
+
+        if not config.ENABLE_DEMO_SEED:
+            print("ENABLE_DEMO_SEED is false; skipping demo account and telemetry seeding.")
             return
 
-        print("Seeding Blocks and Rooms...")
-        blocks = []
-        for b_name in ["A", "B", "C"]:
-            block = HostelBlock(name=b_name)
-            db.add(block)
-            blocks.append(block)
-        db.commit()
+        config.validate_demo_seed_config()
 
-        rooms = []
-        for block in blocks:
-            for i in range(1, 11):
-                room = Room(block_id=block.id, room_number=f"{block.name}{i:03d}", capacity=2)
-                db.add(room)
-                rooms.append(room)
-        db.commit()
+        # Idempotent check: never duplicate users, readings, anomalies, or alerts on restart
+        if db.query(User).first() or db.query(Reading).first():
+            print("Database already initialized; skipping duplicate seed.")
+            return
 
-        print("Seeding Users...")
-        admin = User(email="admin@smarthostel.com", password_hash=get_password_hash("admin123"), role="admin")
+        random.seed(42)
+        print("Seeding initial demo accounts...")
+        admin = User(
+            email=config.DEMO_ADMIN_EMAIL,
+            password_hash=get_password_hash(config.DEMO_ADMIN_PASSWORD),
+            role="admin",
+        )
         db.add(admin)
 
         student = User(
-            email="student@smarthostel.com",
-            password_hash=get_password_hash("student123"),
+            email=config.DEMO_STUDENT_EMAIL,
+            password_hash=get_password_hash(config.DEMO_STUDENT_PASSWORD),
             role="student",
             room_id=rooms[0].id,
         )
         db.add(student)
         db.commit()
 
-        print("Seeding historical readings for Student's room and sample rooms across Blocks A, B, C (last 24 hours)...")
+        print("Seeding 24h baseline readings across Blocks A, B, C (144 baseline + 1 initial alert reading)...")
         now = datetime.utcnow()
-        # Seed full 24h for A001 (rooms[0]) plus sample readings for B001 (rooms[10]) and C001 (rooms[20])
-        # and a couple rooms per block so admin block comparisons come from real DB rows
         target_rooms = [rooms[0], rooms[1], rooms[10], rooms[11], rooms[20], rooms[21]]
         for room in target_rooms:
             block_offset = 1.15 if room.room_number.startswith("B") else (0.9 if room.room_number.startswith("C") else 1.0)
@@ -70,7 +83,6 @@ def seed_db():
                 db.add(r)
         db.commit()
 
-        print("Seeding an initial abnormal reading and active alert for Room A001...")
         spike_reading = Reading(
             room_id=rooms[0].id,
             electricity_kwh=3.85,
@@ -99,17 +111,18 @@ def seed_db():
         )
         db.add(alert)
 
-        print("Seeding default ESP32 IoT node for Room A001...")
-        iot_node = IoTDevice(
-            device_token="esp32_demo_room_101",
-            device_name="ESP32-A001-Main",
-            mac_address="24:6F:28:AB:CD:EF",
-            room_id=rooms[0].id,
-            is_online=True,
-            relay_state=True,
-            last_ping=now,
-        )
-        db.add(iot_node)
+        if config.IOT_DEVICE_TOKEN and not db.query(IoTDevice).first():
+            iot_node = IoTDevice(
+                device_token=config.IOT_DEVICE_TOKEN,
+                device_name="ESP32-A001-Main",
+                mac_address="24:6F:28:AB:CD:EF",
+                room_id=rooms[0].id,
+                is_online=True,
+                relay_state=True,
+                last_ping=now,
+            )
+            db.add(iot_node)
+
         db.commit()
         print("Database seeded successfully!")
     finally:

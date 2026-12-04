@@ -1,0 +1,62 @@
+services:
+  # Backend FastAPI Web Service (Starter plan required for persistent /var/data disk)
+  - type: web
+    name: smarthostel-api
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /health
+    disk:
+      name: smarthostel-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: ENABLE_API_DOCS
+        value: "false"
+      - key: REQUIRE_ML_MODELS
+        value: "true"
+      - key: ENABLE_SIMULATOR
+        value: "true"
+      - key: ENABLE_DEMO_SEED
+        value: "true"
+      - key: SQLITE_DB_PATH
+        value: /var/data/smarthostel.db
+      - key: SECRET_KEY
+        generateValue: true
+      - key: IOT_DEVICE_TOKEN
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: DEMO_ADMIN_EMAIL
+        value: admin@smarthostel.com
+      - key: DEMO_ADMIN_PASSWORD
+        sync: false
+      - key: DEMO_STUDENT_EMAIL
+        value: student@smarthostel.com
+      - key: DEMO_STUDENT_PASSWORD
+        sync: false
+
+  # Frontend React + Vite Static Site
+  - type: web
+    name: smarthostel-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE_URL
+        fromService:
+          type: web
+          name: smarthostel-api
+          property: host

@@ -15,13 +15,13 @@ const PIPELINE_STEPS = [
   },
   {
     step: '02',
-    title: 'FastAPI Ingestion',
-    detail: 'POST /api/v1/iot/readings authenticates node, updates ping, and opens DB transaction.',
+    title: 'FastAPI Ingestion & Evaluation',
+    detail: 'Admin Demo Route or /api/v1/iot/readings validates authentication and opens a DB transaction.',
   },
   {
     step: '03',
-    title: 'SQLite Persistence',
-    detail: 'Inserts a timestamped Reading row linked to the target room in smarthostel.db.',
+    title: 'Persistent Database Storage',
+    detail: 'Inserts a timestamped Reading row linked to the target room in configured SQLite/PostgreSQL storage.',
   },
   {
     step: '04',
@@ -55,51 +55,32 @@ const TechnicalDemo = () => {
     if (demoRunning) return;
     setDemoRunning(true);
     setDemoLog([]);
-    const appendLog = (entry) => setDemoLog((prev) => [...prev, entry]);
 
     try {
-      const normalPayloads = [
-        { electricity_kwh: 0.19, water_liters: 9.4, current_amps: 0.83, flow_rate_lpm: 0.16 },
-        { electricity_kwh: 0.24, water_liters: 11.2, current_amps: 1.04, flow_rate_lpm: 0.19 },
-        { electricity_kwh: 0.21, water_liters: 10.1, current_amps: 0.91, flow_rate_lpm: 0.17 },
-      ];
+      const res = await api.post(`/demo/live-run?resource_type=${demoResource}`);
+      const steps = Array.isArray(res.data?.steps) ? res.data.steps : [];
 
-      for (let i = 0; i < normalPayloads.length; i += 1) {
-        const p = normalPayloads[i];
-        const res = await api.post('/iot/readings', {
-          device_token: 'esp32_demo_room_101',
-          ...p,
-        });
-        appendLog({
-          label: `Normal Reading #${i + 1} -> Room ${res.data.room_id} (${p.electricity_kwh} kWh, ${p.water_liters} L)`,
-          result: `IsolationForest: anomaly_detected=${String(res.data.anomaly_detected)} (elec_score=${res.data.decision.elec_score}, water_score=${res.data.decision.water_score})`,
-          isAlert: res.data.anomaly_detected,
-        });
-      }
-
-      const abnormalPayload =
-        demoResource === 'electricity'
-          ? { electricity_kwh: 4.85, water_liters: 11.8, current_amps: 21.1, flow_rate_lpm: 0.2 }
-          : { electricity_kwh: 0.22, water_liters: 152.0, current_amps: 0.95, flow_rate_lpm: 18.2 };
-
-      const anomRes = await api.post('/iot/readings', {
-        device_token: 'esp32_demo_room_101',
-        ...abnormalPayload,
-      });
-
-      appendLog({
-        label: `Abnormal ${demoResource.toUpperCase()} Reading -> Room ${anomRes.data.room_id} (${abnormalPayload.electricity_kwh} kWh, ${abnormalPayload.water_liters} L)`,
-        result: `IsolationForest Triggered: anomaly_detected=${String(anomRes.data.anomaly_detected)} (elec_score=${anomRes.data.decision.elec_score}, water_score=${anomRes.data.decision.water_score})`,
-        isAlert: true,
-      });
+      setDemoLog(
+        steps.map((s) => ({
+          label:
+            s.kind === 'normal'
+              ? `Normal Reading #${s.step} -> ${s.room_number} (${s.electricity_kwh} kWh, ${s.water_liters} L)`
+              : `Abnormal ${demoResource.toUpperCase()} Reading -> ${s.room_number} (${s.electricity_kwh} kWh, ${s.water_liters} L)`,
+          result:
+            s.kind === 'normal'
+              ? `IsolationForest: anomaly_detected=${String(s.anomaly_detected)} (elec_score=${s.decision.elec_score}, water_score=${s.decision.water_score})`
+              : `IsolationForest Triggered: anomaly_detected=${String(s.anomaly_detected)} (elec_score=${s.decision.elec_score}, water_score=${s.decision.water_score})`,
+          isAlert: s.kind !== 'normal',
+        }))
+      );
 
       await refreshData();
       setStatusMsg(
-        `Live Demo complete: 3 normal readings + 1 abnormal ${demoResource} spike ingested via /api/v1/iot/readings, scored by IsolationForest, and synced to the 3D Digital Twin.`
+        `Live Demo complete: 3 normal readings + 1 abnormal ${demoResource} spike evaluated by IsolationForest and synced to the 3D Digital Twin.`
       );
     } catch (err) {
       console.error('Technical live demo failed', err);
-      setStatusMsg('Live Demo failed — verify FastAPI backend is reachable at 127.0.0.1:8000.');
+      setStatusMsg('Live Demo failed — verify the configured backend API service is reachable.');
     } finally {
       setDemoRunning(false);
     }

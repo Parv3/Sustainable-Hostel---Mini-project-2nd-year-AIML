@@ -11,12 +11,13 @@ from . import database, models, schemas
 # Suppress sklearn warnings for missing feature names
 warnings.filterwarnings("ignore", category=UserWarning)
 
-MODEL_DIR = os.path.join(os.path.dirname(__file__), "ml_models")
+MODEL_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "ml_models"))
 iso_elec = None
 iso_water = None
 rf_elec = None
 rf_water = None
 encoders = None
+model_load_error = None
 
 
 class MLEngine:
@@ -26,6 +27,13 @@ class MLEngine:
         return iso_elec is not None and iso_water is not None
 
     def predict_anomaly(self, electricity_kwh: float, water_liters: float, timestamp: datetime = None) -> dict:
+        if not self.is_ready():
+            return {
+                "elec_anomaly": False,
+                "water_anomaly": False,
+                "elec_score": 0.0,
+                "water_score": 0.0,
+            }
         if timestamp is None:
             timestamp = datetime.utcnow()
 
@@ -56,8 +64,23 @@ class MLEngine:
 ml_engine = MLEngine()
 
 
-def load_models():
-    global iso_elec, iso_water, rf_elec, rf_water, encoders
+def load_models(require_models: bool = True):
+    global iso_elec, iso_water, rf_elec, rf_water, encoders, model_load_error
+    required_files = [
+        "iso_forest_elec.pkl",
+        "iso_forest_water.pkl",
+        "rf_forecast_elec.pkl",
+        "rf_forecast_water.pkl",
+        "label_encoders.pkl",
+    ]
+    missing = [name for name in required_files if not os.path.isfile(os.path.join(MODEL_DIR, name))]
+    if missing:
+        model_load_error = f"Missing ML model artifact(s) in {MODEL_DIR}: {', '.join(missing)}"
+        if require_models:
+            raise RuntimeError(model_load_error)
+        print(f"WARNING: {model_load_error}. Running in baseline fallback mode.")
+        return
+
     try:
         with open(os.path.join(MODEL_DIR, "iso_forest_elec.pkl"), "rb") as f:
             iso_elec = pickle.load(f)
@@ -69,9 +92,14 @@ def load_models():
             rf_water = pickle.load(f)
         with open(os.path.join(MODEL_DIR, "label_encoders.pkl"), "rb") as f:
             encoders = pickle.load(f)
-        print("ML Models loaded successfully")
+        model_load_error = None
+        print("ML Models loaded successfully (5/5 artifacts)")
     except Exception as e:
-        print(f"Error loading models: {e}")
+        iso_elec = iso_water = rf_elec = rf_water = encoders = None
+        model_load_error = f"Failed to load ML models from {MODEL_DIR}: {e}"
+        if require_models:
+            raise RuntimeError(model_load_error) from e
+        print(f"WARNING: {model_load_error}. Running in baseline fallback mode.")
 
 
 def record_and_evaluate_reading(db: Session, room_id: int, electricity_kwh: float, water_liters: float, recorded_at: datetime = None):

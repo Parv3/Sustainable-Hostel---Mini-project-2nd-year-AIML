@@ -1,17 +1,17 @@
-from fastapi import FastAPI, Depends, HTTPException, status, Query
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from sqlalchemy.orm import Session
-from sqlalchemy import func
-from typing import List, Optional
-from datetime import timedelta, datetime
 from contextlib import asynccontextmanager
+from datetime import timedelta
+from typing import List, Optional
+
 from apscheduler.schedulers.background import BackgroundScheduler
-
-from . import models, schemas, database, utils, ml_service
-from .routers import iot
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy import func, text
+from sqlalchemy.orm import Session
 
-models.Base.metadata.create_all(bind=database.engine)
+from . import auth, config, database, ml_service, models, schemas, seed, utils
+from .routers import iot
 
 scheduler = BackgroundScheduler()
 
@@ -26,63 +26,77 @@ def scheduled_reading_task():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup
-    ml_service.load_models()
-    if not scheduler.running:
-        scheduler.add_job(scheduled_reading_task, "interval", seconds=10, id="iot_simulator", replace_existing=True)
+    # Fail safely if mandatory production secrets, CORS, or storage are misconfigured
+    config.validate_runtime_config()
+
+    # Initialize schema and idempotent first-deploy baseline data
+    seed.seed_db()
+
+    # Load pre-trained ML artifacts (.pkl) without training on startup
+    ml_service.load_models(require_models=config.REQUIRE_ML_MODELS)
+
+    if config.ENABLE_SIMULATOR and not scheduler.running:
+        scheduler.add_job(
+            scheduled_reading_task,
+            "interval",
+            seconds=10,
+            id="iot_simulator",
+            replace_existing=True,
+        )
         scheduler.start()
+
     yield
-    # Shutdown
+
     if scheduler.running:
         scheduler.shutdown()
 
 
-app = FastAPI(title="SmartHostel API", lifespan=lifespan)
+app = FastAPI(
+    title="SmartHostel API",
+    lifespan=lifespan,
+    debug=config.DEBUG,
+    docs_url="/docs" if config.ENABLE_API_DOCS else None,
+    redoc_url="/redoc" if config.ENABLE_API_DOCS else None,
+    openapi_url="/openapi.json" if config.ENABLE_API_DOCS else None,
+)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=config.CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    if config.DEBUG:
+        raise exc
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+
 
 app.include_router(iot.router)
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/v1/auth/login")
 
-
-def get_db():
-    db = database.SessionLocal()
+def _health_payload(db: Session) -> tuple[int, dict]:
+    db_ok = False
     try:
-        yield db
-    finally:
-        db.close()
+        db.execute(text("SELECT 1"))
+        db_ok = True
+    except Exception:
+        db_ok = False
 
-
-async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-    try:
-        payload = utils.jwt.decode(token, utils.SECRET_KEY, algorithms=[utils.ALGORITHM])
-        email: str = payload.get("sub")
-        if email is None:
-            raise credentials_exception
-    except utils.JWTError:
-        raise credentials_exception
-    user = db.query(models.User).filter(models.User.email == email).first()
-    if user is None:
-        raise credentials_exception
-    return user
-
-
-def require_admin(current_user: models.User = Depends(get_current_user)):
-    if current_user.role != "admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
-    return current_user
+    ml_ready = ml_service.ml_engine.is_ready()
+    healthy = db_ok and (ml_ready or not config.REQUIRE_ML_MODELS)
+    payload = {
+        "status": "ok" if healthy else "degraded",
+        "environment": config.APP_ENV,
+        "database": "connected" if db_ok else "unavailable",
+        "ml_models": "ready" if ml_ready else "unavailable",
+        "simulator_enabled": config.ENABLE_SIMULATOR,
+    }
+    return (200 if healthy else 503), payload
 
 
 @app.get("/")
@@ -90,13 +104,20 @@ def read_root():
     return {"message": "Welcome to SmartHostel API"}
 
 
+@app.get("/health")
+@app.get("/api/v1/health")
+def health_check(db: Session = Depends(database.get_db)):
+    status_code, payload = _health_payload(db)
+    return JSONResponse(status_code=status_code, content=payload)
+
+
 @app.post("/api/v1/auth/login", response_model=schemas.Token)
-def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(database.get_db)):
     user = db.query(models.User).filter(models.User.email == form_data.username).first()
     if not user or not utils.verify_password(form_data.password, user.password_hash):
         raise HTTPException(status_code=400, detail="Incorrect email or password")
 
-    access_token_expires = timedelta(minutes=utils.ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token_expires = timedelta(minutes=config.ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = utils.create_access_token(
         data={"sub": user.email, "role": user.role}, expires_delta=access_token_expires
     )
@@ -104,34 +125,60 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
 
 
 @app.get("/api/v1/users/me", response_model=schemas.User)
-def read_users_me(current_user: models.User = Depends(get_current_user)):
+def read_users_me(current_user: models.User = Depends(auth.get_current_user)):
     return current_user
 
 
 @app.get("/api/v1/blocks")
-def get_blocks(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    blocks = db.query(models.HostelBlock).all()
-    result = []
-    for b in blocks:
-        result.append(
+def get_blocks(
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.get_current_user),
+):
+    blocks = db.query(models.HostelBlock).order_by(models.HostelBlock.name).all()
+    if current_user.role == "admin":
+        return [
             {
                 "id": b.id,
                 "name": b.name,
                 "rooms": [{"id": r.id, "room_number": r.room_number, "capacity": r.capacity} for r in b.rooms],
             }
-        )
-    return result
+            for b in blocks
+        ]
+
+    # Restrict students strictly to their assigned block and room
+    if current_user.room_id is None:
+        return []
+    room = db.query(models.Room).filter(models.Room.id == current_user.room_id).first()
+    if not room:
+        return []
+    block = db.query(models.HostelBlock).filter(models.HostelBlock.id == room.block_id).first()
+    if not block:
+        return []
+    return [
+        {
+            "id": block.id,
+            "name": block.name,
+            "rooms": [{"id": room.id, "room_number": room.room_number, "capacity": room.capacity}],
+        }
+    ]
 
 
 @app.get("/api/v1/rooms", response_model=List[schemas.Room])
-def get_rooms(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    return db.query(models.Room).all()
+def get_rooms(
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.get_current_user),
+):
+    if current_user.role == "admin":
+        return db.query(models.Room).all()
+    if current_user.room_id is None:
+        return []
+    return db.query(models.Room).filter(models.Room.id == current_user.room_id).all()
 
 
 @app.get("/api/v1/rooms/overview")
 def get_rooms_overview(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(require_admin),
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.require_admin),
 ):
     """Return room-level real telemetry, latest reading, and unresolved anomaly status for the 3D hostel view."""
     rooms = (
@@ -141,7 +188,6 @@ def get_rooms_overview(
         .all()
     )
 
-    # Aggregate reading totals per room
     totals_rows = (
         db.query(
             models.Reading.room_id,
@@ -157,7 +203,6 @@ def get_rooms_overview(
         for r_id, e, w, c in totals_rows
     }
 
-    # Unresolved anomaly counts per room
     anom_rows = (
         db.query(models.Reading.room_id, func.count(models.Anomaly.id))
         .join(models.Anomaly, models.Anomaly.reading_id == models.Reading.id)
@@ -210,26 +255,25 @@ def get_rooms_overview(
 def get_room_readings(
     room_id: int,
     limit: int = Query(24, ge=1, le=500),
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.get_current_user),
 ):
     if current_user.role != "admin" and current_user.room_id != room_id:
         raise HTTPException(status_code=403, detail="Not authorized to view readings for this room")
 
-    readings = (
+    return (
         db.query(models.Reading)
         .filter(models.Reading.room_id == room_id)
         .order_by(models.Reading.recorded_at.desc())
         .limit(limit)
         .all()
     )
-    return readings
 
 
 @app.get("/api/v1/analytics/summary")
 def get_analytics_summary(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(require_admin),
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.require_admin),
 ):
     totals = db.query(
         func.coalesce(func.sum(models.Reading.electricity_kwh), 0.0),
@@ -241,7 +285,6 @@ def get_analytics_summary(
         db.query(func.count(models.Anomaly.id)).filter(models.Anomaly.is_resolved == False).scalar() or 0
     )
 
-    # Real block-by-block totals from DB
     block_rows = (
         db.query(
             models.HostelBlock.name,
@@ -264,7 +307,6 @@ def get_analytics_summary(
         for name, elec, water in block_rows
     ]
 
-    # Top consuming rooms from DB
     top_rooms_rows = (
         db.query(
             models.Room.id,
@@ -289,7 +331,6 @@ def get_analytics_summary(
         for r_id, r_num, elec, water in top_rooms_rows
     ]
 
-    # Recent trend grouped by hour (last 24 readings/buckets from DB)
     recent_readings = (
         db.query(models.Reading).order_by(models.Reading.recorded_at.desc()).limit(120).all()
     )
@@ -325,8 +366,8 @@ def get_analytics_summary(
 def get_alerts(
     include_resolved: bool = False,
     room_id: Optional[int] = None,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.get_current_user),
 ):
     query = (
         db.query(models.Alert, models.Anomaly, models.Reading, models.Room)
@@ -369,8 +410,8 @@ def get_alerts(
 @app.post("/api/v1/alerts/{alert_id}/resolve")
 def resolve_alert(
     alert_id: int,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(require_admin),
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.require_admin),
 ):
     alert = db.query(models.Alert).filter(models.Alert.id == alert_id).first()
     if not alert:
@@ -384,10 +425,86 @@ def resolve_alert(
     return {"status": "resolved", "alert_id": alert_id}
 
 
+@app.post("/api/v1/demo/live-run")
+def run_live_demo_sequence(
+    resource_type: str = Query("electricity", pattern="^(electricity|water)$"),
+    room_id: Optional[int] = None,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.require_admin),
+):
+    """
+    Admin-only one-click live demo sequence: records 3 normal baseline readings followed
+    by 1 anomalous electricity or water spike through Isolation Forest without exposing device tokens.
+    """
+    room = (
+        db.query(models.Room).filter(models.Room.id == room_id).first()
+        if room_id
+        else db.query(models.Room).order_by(models.Room.id.asc()).first()
+    )
+    if not room:
+        raise HTTPException(status_code=404, detail="Room not found")
+
+    normal_samples = [
+        {"electricity_kwh": 0.19, "water_liters": 9.4},
+        {"electricity_kwh": 0.24, "water_liters": 11.2},
+        {"electricity_kwh": 0.21, "water_liters": 10.1},
+    ]
+
+    steps = []
+    for idx, sample in enumerate(normal_samples, start=1):
+        reading, decision, alerts = ml_service.record_and_evaluate_reading(
+            db, room.id, sample["electricity_kwh"], sample["water_liters"]
+        )
+        steps.append(
+            {
+                "step": idx,
+                "kind": "normal",
+                "room_id": room.id,
+                "room_number": room.room_number,
+                "reading_id": reading.id,
+                "electricity_kwh": reading.electricity_kwh,
+                "water_liters": reading.water_liters,
+                "anomaly_detected": len(alerts) > 0,
+                "decision": decision,
+            }
+        )
+
+    spike = (
+        {"electricity_kwh": 4.85, "water_liters": 11.8}
+        if resource_type == "electricity"
+        else {"electricity_kwh": 0.22, "water_liters": 152.0}
+    )
+    anom_reading, anom_decision, anom_alerts = ml_service.record_and_evaluate_reading(
+        db, room.id, spike["electricity_kwh"], spike["water_liters"]
+    )
+    steps.append(
+        {
+            "step": 4,
+            "kind": f"abnormal_{resource_type}",
+            "room_id": room.id,
+            "room_number": room.room_number,
+            "reading_id": anom_reading.id,
+            "electricity_kwh": anom_reading.electricity_kwh,
+            "water_liters": anom_reading.water_liters,
+            "anomaly_detected": len(anom_alerts) > 0,
+            "decision": anom_decision,
+            "alerts_created": len(anom_alerts),
+        }
+    )
+
+    return {
+        "status": "completed",
+        "resource_type": resource_type,
+        "room_id": room.id,
+        "room_number": room.room_number,
+        "steps": steps,
+    }
+
+
 @app.post("/api/v1/demo/reset")
 def reset_demo_data(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(require_admin),
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.require_admin),
 ):
     """Safely remove post-seed demo/simulated readings, anomalies, and alerts while preserving original seed data."""
     seed_reading_ids = [r[0] for r in db.query(models.Reading.id).order_by(models.Reading.id.asc()).limit(145).all()]
@@ -397,17 +514,17 @@ def reset_demo_data(
     deleted_alerts = (
         db.query(models.Alert).filter(~models.Alert.id.in_(seed_alert_ids)).delete(synchronize_session=False)
         if seed_alert_ids
-        else 0
+        else db.query(models.Alert).delete(synchronize_session=False)
     )
     deleted_anomalies = (
         db.query(models.Anomaly).filter(~models.Anomaly.id.in_(seed_anomaly_ids)).delete(synchronize_session=False)
         if seed_anomaly_ids
-        else 0
+        else db.query(models.Anomaly).delete(synchronize_session=False)
     )
     deleted_readings = (
         db.query(models.Reading).filter(~models.Reading.id.in_(seed_reading_ids)).delete(synchronize_session=False)
         if seed_reading_ids
-        else 0
+        else db.query(models.Reading).delete(synchronize_session=False)
     )
 
     if seed_anomaly_ids:
@@ -427,9 +544,9 @@ def reset_demo_data(
 @app.post("/api/v1/anomalies/inject")
 def inject_demo_anomaly(
     room_id: Optional[int] = None,
-    resource_type: str = "electricity",
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(require_admin),
+    resource_type: str = Query("electricity", pattern="^(electricity|water)$"),
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.require_admin),
 ):
     """Trigger a realistic abnormal reading for live demo verification through Isolation Forest."""
     room = (
@@ -458,8 +575,8 @@ def inject_demo_anomaly(
 @app.get("/api/v1/predictions/{room_id}")
 def get_predictions(
     room_id: int,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.get_current_user),
 ):
     if current_user.role != "admin" and current_user.room_id != room_id:
         raise HTTPException(status_code=403, detail="Not authorized to view predictions for this room")
@@ -474,8 +591,8 @@ def get_predictions(
 @app.get("/api/v1/recommendations/{room_id}")
 def get_recommendations(
     room_id: int,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.get_current_user),
 ):
     if current_user.role != "admin" and current_user.room_id != room_id:
         raise HTTPException(status_code=403, detail="Not authorized to view recommendations for this room")

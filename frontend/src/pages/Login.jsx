@@ -135,7 +135,7 @@ const Login = () => {
                 id="login-email"
                 type="email"
                 className="w-full px-3.5 py-2.5 rounded-md bg-[#20231E] border border-[#2E332B] focus:border-[#A0AA87] outline-none text-sm text-[#F2F0E9] placeholder-[#6C7066] transition-colors"
-                placeholder="admin@smarthostel.com"
+                placeholder="name@institution.edu"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -167,46 +167,16 @@ const Login = () => {
             </button>
           </form>
 
-          {/* Discreet Demo Credentials Switcher */}
-          <div className="pt-5 border-t border-[#2E332B] space-y-2.5">
+          {/* Environment-Configured Demo Access Notice */}
+          <div className="pt-5 border-t border-[#2E332B] space-y-2">
             <div className="flex items-center gap-1.5 text-[11px] text-[#7F8376]">
               <ShieldCheck className="w-3.5 h-3.5 text-[#858E6C]" />
-              <span>Demo Workspace Accounts</span>
+              <span>Managed Facility Access</span>
             </div>
-            <div className="grid grid-cols-1 gap-2 text-xs">
-              <div className="flex items-center justify-between px-3 py-2 rounded-md bg-[#20231E] border border-[#2E332B]">
-                <div>
-                  <p className="text-[#F2F0E9] font-medium">Hostel Administrator</p>
-                  <p className="text-[11px] font-mono-tech text-[#7F8376]">admin@smarthostel.com / admin123</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail('admin@smarthostel.com');
-                    setPassword('admin123');
-                  }}
-                  className="px-2.5 py-1 rounded bg-[#292D27] hover:bg-[#343931] border border-[#3E4439] text-[11px] text-[#A0AA87] font-medium cursor-pointer"
-                >
-                  Fill
-                </button>
-              </div>
-              <div className="flex items-center justify-between px-3 py-2 rounded-md bg-[#20231E] border border-[#2E332B]">
-                <div>
-                  <p className="text-[#F2F0E9] font-medium">Resident (Room A-001)</p>
-                  <p className="text-[11px] font-mono-tech text-[#7F8376]">student@smarthostel.com / student123</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail('student@smarthostel.com');
-                    setPassword('student123');
-                  }}
-                  className="px-2.5 py-1 rounded bg-[#292D27] hover:bg-[#343931] border border-[#3E4439] text-[11px] text-[#A0AA87] font-medium cursor-pointer"
-                >
-                  Fill
-                </button>
-              </div>
-            </div>
+            <p className="text-[11px] text-[#7F8376] leading-relaxed">
+              Sign in with the administrator or resident account provisioned for your deployment. Demo
+              credentials are managed securely on the backend and are not embedded in the client bundle.
+            </p>
           </div>
         </div>
       </div>

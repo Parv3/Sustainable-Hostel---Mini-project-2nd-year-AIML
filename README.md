@@ -98,22 +98,24 @@ SmartHostel/
 ├── backend/
 │   ├── ml_models/                  # Serialized .pkl models & label encoders
 │   ├── routers/
-│   │   └── iot.py                  # /api/v1/iot/readings, /devices, /relay endpoints
-│   ├── database.py                 # SQLite SQLAlchemy engine & session setup
-│   ├── main.py                     # FastAPI routes, lifespan scheduler, reset & ML wiring
+│   │   └── iot.py                  # Token-protected /api/v1/iot/readings, admin /devices, /relay
+│   ├── auth.py                     # JWT authentication & require_admin authorization guards
+│   ├── config.py                   # Environment config, secret/CORS/storage fail-safe checks
+│   ├── database.py                 # Configurable SQLite (/var/data) or PostgreSQL engine
+│   ├── main.py                     # FastAPI routes, /health, lifespan init & demo endpoints
 │   ├── ml_service.py               # MLEngine wrapper, simulator loop & 7-day forecast logic
 │   ├── models.py                   # ORM tables (User, HostelBlock, Room, Reading, Anomaly, Alert, IoTDevice)
-│   ├── requirements.txt            # Backend Python dependencies
-│   ├── schemas.py                  # Pydantic request/response schemas
-│   ├── seed.py                     # Initial blocks, rooms, demo users, readings & alert seeder
-│   └── utils.py                    # Password hashing & JWT token utilities
+│   ├── requirements.txt            # Pinned Python dependencies (Python 3.11.9)
+│   ├── schemas.py                  # Pydantic request/response schemas (redacts device tokens)
+│   ├── seed.py                     # Idempotent blocks, rooms, demo accounts & baseline seeder
+│   └── utils.py                    # Password hashing & HS256 JWT helpers
 ├── ml_research/
 │   ├── generate_data.py            # Synthetic hourly dataset generator (36,000 rows)
 │   ├── train_anomaly.py            # Isolation Forest training script
 │   └── train_forecast.py           # Random Forest regression training script
 ├── frontend/
 │   ├── src/
-│   │   ├── api/axios.js            # Axios instance & JWT request interceptor
+│   │   ├── api/axios.js            # Axios client reading VITE_API_BASE_URL
 │   │   ├── components/
 │   │   │   ├── layout/AppShell.jsx # Persistent role-aware navigation shell
 │   │   │   ├── ui/DesignSystem.jsx # Editorial UI primitives (metrics, drawers, pills)
@@ -129,6 +131,7 @@ SmartHostel/
 │   │   │   └── TechnicalDemo.jsx   # /presentation/technical live demo & hardware route
 │   │   ├── styles/tokens.js        # Dark architectural palette & chart theme tokens
 │   │   └── utils/formatters.js
+│   ├── .env.example                # Frontend environment variable template
 │   └── package.json
 ├── docs/
 │   ├── assets/smarthostel-hero.svg # Architectural cutaway hero illustration
@@ -136,6 +139,9 @@ SmartHostel/
 │   ├── screenshots/                # Live application captures
 │   └── TEAMMATE_GUIDE.md           # Codebase map & data flow reference
 ├── firmware/                       # ESP32 Arduino sketch & wiring starter (future phase)
+├── .env.example                    # Backend environment variable template
+├── .python-version                 # Pins Python 3.11.9 for Render & local setups
+├── render.yaml                     # Render Blueprint (API Web Service + SPA Static Site)
 ├── DEMO_RUNBOOK.md                 # Step-by-step live presentation guide
 ├── VIVA_PRESENTATION_GUIDE.md      # Technical Q&A and architecture notes
 └── README.md
@@ -148,37 +154,68 @@ SmartHostel/
 - Python `3.11+`
 - Node.js `18+` and `npm`
 
-### 1. Backend Environment, ML Training and Database Seed
+### 1. Backend Environment, ML Artifacts and Database Seed
 
 From the repository root (`SmartHostel/`):
 
 ```powershell
+copy .env.example .env
 python -m venv backend\venv
 .\backend\venv\Scripts\Activate.ps1
 pip install -r backend\requirements.txt
+python -m backend.seed
+```
 
+Pre-trained model artifacts (`iso_forest_elec.pkl`, `iso_forest_water.pkl`, `rf_forecast_elec.pkl`, `rf_forecast_water.pkl`, `label_encoders.pkl`) are committed in `backend/ml_models/` and loaded once on startup—models are **not** retrained on every boot. To regenerate datasets and retrain models locally from scratch:
+
+```powershell
 cd ml_research
 python generate_data.py
 python train_anomaly.py
 python train_forecast.py
 cd ..
-
-python -m backend.seed
 ```
 
-### 2. Frontend Dependencies
+### 2. Frontend Dependencies and Environment
 
 From `SmartHostel/frontend/`:
 
 ```powershell
 cd frontend
-npm install
-npm install @tailwindcss/postcss -D
+copy .env.example .env
+npm ci
 ```
 
-## Running the Demonstration
+## Environment Variables
 
-Start both development servers in separate terminals:
+### Backend (`.env` locally, Render Web Service Environment in production)
+
+| Variable | Description | Production Requirement |
+| :--- | :--- | :--- |
+| `APP_ENV` | `development` or `production` | Set `production` |
+| `SECRET_KEY` | HS256 JWT signing secret | Mandatory, `>= 32` chars, non-default |
+| `CORS_ORIGINS` | Comma-separated allowed frontend origins | Mandatory, explicit origin URL(s); `*` is rejected |
+| `SQLITE_DB_PATH` | SQLite database file path (when `DATABASE_URL` unset) | Persistent mount path (e.g. `/var/data/smarthostel.db`) |
+| `DATABASE_URL` | Optional PostgreSQL URI (`postgresql://...`) | Alternative to SQLite on persistent disk |
+| `ALLOW_EPHEMERAL_SQLITE` | Allow SQLite inside app directory (`true`/`false`) | `false` (only for temporary non-persistent tests) |
+| `DEBUG` | FastAPI debug mode | Must be `false` in production |
+| `ENABLE_API_DOCS` | Expose Swagger `/docs` and `/redoc` | `false` in production by default |
+| `REQUIRE_ML_MODELS` | Fail startup if `.pkl` models are missing (`true`/`false`) | `true` recommended |
+| `ENABLE_SIMULATOR` | Enable 10s `APScheduler` synthetic telemetry loop | `true` for live demonstration |
+| `ENABLE_DEMO_SEED` | Seed Blocks A–C, rooms, baseline & demo accounts once | `true` on initial demo setup |
+| `DEMO_ADMIN_EMAIL` / `DEMO_ADMIN_PASSWORD` | Provisioned Admin portal account | Password `>= 10` chars, non-default in prod |
+| `DEMO_STUDENT_EMAIL` / `DEMO_STUDENT_PASSWORD` | Provisioned Student (`A001`) portal account | Password `>= 10` chars, non-default in prod |
+| `IOT_DEVICE_TOKEN` | Secret token authenticating `POST /api/v1/iot/readings` | Mandatory `>= 16` chars if hardware posts are used |
+
+### Frontend (`frontend/.env` locally, Render Static Site Environment at build time)
+
+| Variable | Description | Production Requirement |
+| :--- | :--- | :--- |
+| `VITE_API_BASE_URL` | Backend origin or base API URL (`https://<api>.onrender.com`) | Mandatory in production builds (`/api/v1` is normalized automatically) |
+
+## Running Locally
+
+Start both servers in separate terminals:
 
 ```powershell
 # Terminal 1 — FastAPI Backend (from SmartHostel/)
@@ -188,34 +225,49 @@ Start both development servers in separate terminals:
 npm run dev
 ```
 
-Open `http://localhost:5173` in your browser (API documentation is available at `http://127.0.0.1:8000/docs`).
+Open `http://localhost:5173` in your browser. In development (`APP_ENV=development`), `backend/seed.py` seeds the development demo accounts (`admin@smarthostel.com` and `student@smarthostel.com` using passwords configured in `.env`, defaulting in local dev only). No passwords or IoT device tokens are embedded in the React frontend bundle.
 
-Demo credentials seeded by `backend/seed.py`:
+Inside the Admin sidebar, open **Technical Demo** (`/presentation/technical`) to access **Reset Demo** (restoring the database to its clean `145`-reading seeded baseline) and **Run Live Demo** (triggering an admin-authenticated backend sequence of three normal readings followed by an injected electricity or water spike through Isolation Forest), or switch to **Hostel Explorer** (`/admin/explorer`) for the full interactive 3D/2D twin. Full walkthrough steps are documented in [`DEMO_RUNBOOK.md`](DEMO_RUNBOOK.md).
 
-- **Admin / Warden:** `admin@smarthostel.com` / `admin123`
-- **Student (`A001`):** `student@smarthostel.com` / `student123`
+## Deployment on Render
 
-Inside the Admin sidebar, open **Technical Demo** (`/presentation/technical`) to access **Reset Demo** (restoring the database to its clean `145`-reading seeded baseline) and **Run Live Demo** (sending three normal readings followed by an injected electricity or water spike through `POST /api/v1/iot/readings` to demonstrate live Isolation Forest alert creation and 3D room state updates), or switch to **Hostel Explorer** (`/admin/explorer`) for the full interactive 3D/2D twin. Full walkthrough steps are documented in [`DEMO_RUNBOOK.md`](DEMO_RUNBOOK.md).
+A Render Blueprint is provided in [`render.yaml`](render.yaml) defining two services:
 
-## Future Physical IoT Architecture
+1. **Backend Web Service (`smarthostel-api`, Python `3.11.9`):**
+   - **Build Command:** `pip install -r backend/requirements.txt`
+   - **Start Command:** `uvicorn backend.main:app --host 0.0.0.0 --port $PORT --workers 1`
+   - **Health Check Endpoint:** `GET /health` (and `GET /api/v1/health`) — checks SQLite/PostgreSQL connectivity (`SELECT 1`) and loaded ML model readiness (`200 ok` or `503 degraded`) without exposing secrets or file paths.
+   - **Plan & Persistent Disk:** Uses Render `starter` plan with a `1 GB` persistent disk mounted at `/var/data` (`SQLITE_DB_PATH=/var/data/smarthostel.db`) and `--workers 1`. Wait until first boot completes to automatically initialize tables and idempotently seed Blocks A–C, 30 rooms, baseline telemetry, and configured demo accounts without duplicating rows on subsequent restarts.
+2. **Frontend Static Site (`smarthostel-web`):**
+   - **Root Directory:** `frontend`
+   - **Build Command:** `npm ci && npm run build`
+   - **Publish Directory:** `dist`
+   - **SPA Rewrite:** `/* -> /index.html` (ensures direct refreshes on `/dashboard`, `/admin/*`, `/student/*`, and `/presentation/technical` resolve cleanly).
+   - **API URL:** `VITE_API_BASE_URL` automatically receives `smarthostel-api`'s host from `render.yaml`.
 
-No physical sensors are connected in the current deployment. All live ingestion endpoints (`backend/routers/iot.py`) and relay toggles are tested through HTTP requests and software simulation.
+### Manual Render Dashboard Step After First Deploy
 
-For future campus deployment, an optional hardware starter is included under [`docs/iot-simulation/`](docs/iot-simulation/README.md) and [`firmware/`](firmware/):
+To avoid a circular service reference in `render.yaml`, `CORS_ORIGINS`, `DEMO_ADMIN_PASSWORD`, and `DEMO_STUDENT_PASSWORD` are marked `sync: false`:
+1. During Blueprint creation (or in **Environment** for `smarthostel-api`), enter strong passwords (`>= 10` characters) for `DEMO_ADMIN_PASSWORD` and `DEMO_STUDENT_PASSWORD`.
+2. After `smarthostel-web` receives its Render URL (e.g., `https://smarthostel-web.onrender.com`), set `CORS_ORIGINS` on `smarthostel-api` to that exact `https://` origin and let `smarthostel-api` restart cleanly.
 
-- **Controller:** ESP32 DevKit v1 posting JSON telemetry every 10 seconds to `POST /api/v1/iot/readings` with `device_token`.
-- **Electricity Sensing:** PZEM-004T v3.0 energy meter (UART `GPIO 16/17`), represented by a potentiometer on `D34` in Wokwi.
-- **Water Sensing:** YF-S201 hall-effect flow sensor (`GPIO 4` interrupt), represented by a potentiometer on `D35` in Wokwi.
-- **Cutoff Feedback:** Relay indicator on `D26` driven by the server response `relay_state`.
+### Database Persistence Requirements & PostgreSQL Option
 
-Validation note: When testing the Wokwi project (`wokwi-esp32-devkit-v1`) on Wokwi Cloud, firmware compilation and Serial Monitor boot succeeded cleanly, while direct HTTP calls from Wokwi's cloud runner to `127.0.0.1:8000` fail (`connection refused`) unless exposed via a public tunnel or Wokwi Private Gateway.
+- **SQLite (`render.yaml` default):** Requires a persistent disk (`/var/data`) and a single backend worker (`--workers 1`). Render's Free Web Service plan uses an ephemeral filesystem and does **not** support persistent disks; deploying SQLite on a free plan without external storage will lose data on redeploy or spin-down.
+- **PostgreSQL Alternative:** All SQLAlchemy ORM models (`backend/models.py`) and queries (`backend/main.py`, `backend/ml_service.py`) support PostgreSQL directly (`psycopg2-binary` is already included, and `postgres://` URIs are normalized). To deploy on a multi-worker web service or avoid attached disk constraints, set `DATABASE_URL` to a managed PostgreSQL instance. Note that Render's Free PostgreSQL tier expires after 30 days—use a paid PostgreSQL plan or an external persistent Postgres provider for long-running permanent demos.
 
-## Limitations and Future Scope
+## Telemetry Status and Future Physical IoT
 
-- **Simulated Telemetry Only:** Current readings come from synthetic data generation and a randomized `APScheduler` job rather than metered hostel circuits or plumbing lines.
-- **SQLite Storage:** Suitable for single-node local demonstration; multi-block campus deployment should switch `backend/database.py` to PostgreSQL with connection pooling and database migrations.
-- **Experimental Forecasting:** The 7-day forecast blends synthetic `RandomForestRegressor` profiles with database averages and has not been benchmarked against longitudinal real-world meter datasets.
-- **Static Secret Defaults:** Development JWT keys and seeded demo credentials in `backend/utils.py` and `backend/seed.py` must be replaced with environment-managed secrets before production use.
+- **Current Deployment (Software-Simulated):** All live readings come from seeded baseline records, the 10-second `APScheduler` simulator, and admin-triggered demo endpoints. No physical meters or plumbing sensors are connected.
+- **Future Hardware Integration:** An optional ESP32 starter is maintained under [`docs/iot-simulation/`](docs/iot-simulation/README.md) and [`firmware/`](firmware/) (PZEM-004T AC meter on UART `GPIO 16/17`, YF-S201 flow sensor on `GPIO 4`, relay LED on `D26`). Physical or external sensor nodes authenticate to `POST /api/v1/iot/readings` using a registered `device_token` (`IOT_DEVICE_TOKEN`); unauthenticated or unregistered tokens return `401`.
+- **Wokwi Simulation Scope:** Firmware compilation and Serial Monitor boot pass on Wokwi Cloud (`wokwi-esp32-devkit-v1`), whereas direct HTTP calls from Wokwi's cloud runner cannot reach local `127.0.0.1:8000` unless pointed to a publicly deployed HTTPS Render backend URL or a Wokwi Private Gateway.
+
+## Known Limitations
+
+- **Simulated Telemetry Only:** Current readings come from synthetic schedules and `APScheduler` simulation rather than live hostel sub-meters.
+- **Single-Instance SQLite Locking:** SQLite with `/var/data` supports only `--workers 1` (`Starter` plan on Render); horizontal scaling requires switching `DATABASE_URL` to PostgreSQL.
+- **Experimental Forecasting:** The 7-day forecast blends synthetic `RandomForestRegressor` profiles with database averages and has not been benchmarked against real campus meter traces.
+- **Ephemeral Free-Tier Limits:** Render's Free Web Service does not support persistent disks, and Render's Free PostgreSQL tier expires after 30 days.
 
 ## Contributors and License
 

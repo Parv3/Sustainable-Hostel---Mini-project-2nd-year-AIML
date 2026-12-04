@@ -19,33 +19,31 @@ npm run dev
 
 ## 2. Login Credentials
 
-| Role | Email | Password |
-| :--- | :--- | :--- |
-| **Admin / Warden** | `admin@smarthostel.com` | `admin123` |
-| **Student (Room A001)** | `student@smarthostel.com` | `student123` |
+Credentials are configured via backend environment variables (`DEMO_ADMIN_EMAIL` / `DEMO_ADMIN_PASSWORD` and `DEMO_STUDENT_EMAIL` / `DEMO_STUDENT_PASSWORD`) rather than embedded in the frontend:
 
-*(Quick-fill buttons for both demo accounts are available on the Login card.)*
+- **Local Development Defaults (`APP_ENV=development`):** `admin@smarthostel.com` / `admin123` (Admin) and `student@smarthostel.com` / `student123` (Student, Room `A001`).
+- **Production Deployment (`APP_ENV=production`):** Use the strong passwords you configured in Render Environment Settings (weak defaults are rejected at startup).
 
 ---
 
 ## 3. Recommended 5-Minute Presentation Flow
 
 1. **Reset to Clean Baseline (Pre-Demo):**
-   - Log in as **Admin** (`admin@smarthostel.com` / `admin123`).
-   - Open **Technical Demo** (`/presentation/technical`) from the left navigation rail and click **Reset Demo**. This removes post-seed demo readings/alerts while preserving all `145` original seed readings, `30` rooms across Blocks A/B/C, and the initial seeded `A001` baseline alert.
+   - Log in as **Admin** (`DEMO_ADMIN_EMAIL`).
+   - Open **Technical Demo** (`/presentation/technical`) and click **Reset Demo**. This removes post-seed demo readings/alerts while preserving all `145` original seed readings, `30` rooms across Blocks A/B/C, and the initial seeded `A001` baseline alert.
 2. **Admin Overview (`/dashboard`):**
    - Walk through the interactive **3D Hostel Digital Twin** centerpiece alongside Total Electricity, Total Water, Active Anomalies, Block Consumption Comparison (`Block A`, `Block B`, `Block C`), and recent facility alerts.
 3. **One-Click Live Demo (`/presentation/technical`):**
-   - Choose `Electricity Spike` (or `Water Leak`) and click **Run Live Demo**.
-   - Point out the **Live Demo Execution Log**: 3 normal sensor readings (`anomaly_detected=false`) followed by 1 abnormal spike (`anomaly_detected=true`, negative Isolation Forest score) routed through `POST /api/v1/iot/readings`.
-   - Confirm KPIs and Active Anomaly Alerts update live (and test the **IoT Relay** controls or **Reset Demo**).
+   - Choose `Elec Spike` (or `Water Leak`) and click **Run Live Demo**.
+   - Point out the **Live Demo Execution Log**: 3 normal sensor readings (`anomaly_detected=false`) followed by 1 abnormal spike (`anomaly_detected=true`, negative Isolation Forest score) executed server-side via `POST /api/v1/demo/live-run`.
+   - Confirm KPIs and Active Anomaly Alerts update live (and test the **IoT Relay** controls in **Settings** or **Reset Demo**).
 4. **3D Hostel Explorer (`/admin/explorer`):**
-   - Switch to **Hostel Explorer**, orbit/tilt Blocks A–C, filter by block or floor, and click room `A001` or `B002` to display real recent readings and full anomaly history from SQLite.
+   - Switch to **Hostel Explorer**, orbit/tilt Blocks A–C, filter by block or floor, and click room `A001` or `B002` to display real recent readings and full anomaly history from the database.
    - Toggle **2D Fallback** to show the flat floor-plan view for all 30 rooms.
 5. **Future IoT Blueprint (`/presentation/technical`):**
    - Scroll to the **FUTURE PHYSICAL IMPLEMENTATION** diagram (`PZEM-004T`, `YF-S201`, `ESP32`, `Wi-Fi`, `FastAPI`), click nodes to inspect pin mappings, and toggle **Anomaly Cutoff Flow**.
 6. **Student View:**
-   - Click **Sign Out**, log in as **Student** (`student@smarthostel.com` / `student123`), and walk through Room `A001`'s `/dashboard`, `/student/consumption` 24-reading chart, 7-day AI Baseline Forecast (`RandomForestRegressor` + DB history), and `/student/tips` Smart Efficiency Recommendations.
+   - Click **Sign Out**, log in as **Student** (`DEMO_STUDENT_EMAIL`), and walk through Room `A001`'s `/dashboard`, `/student/consumption` 24-reading chart, 7-day AI Baseline Forecast (`RandomForestRegressor` + DB history), and `/student/tips` Smart Efficiency Recommendations.
 
 ---
 

@@ -16,19 +16,21 @@ This guide explains the **exact files** in the repository and how data flows end
 ### Backend (`backend/`)
 | File | Role |
 | :--- | :--- |
-| `backend/database.py` | SQLite connection (`sqlite:///./smarthostel.db`), `SessionLocal`, and `Base`. |
+| `backend/config.py` | Environment configuration, fail-safe production validation (secrets, CORS, storage), and demo credential configuration. |
+| `backend/auth.py` | Shared JWT token authentication (`get_current_user`) and admin authorization (`require_admin`). |
+| `backend/database.py` | Configurable SQLite (`/var/data/smarthostel.db` in production) or PostgreSQL (`DATABASE_URL`) connection, `SessionLocal`, and `Base`. |
 | `backend/models.py` | SQLAlchemy ORM tables: `User`, `HostelBlock`, `Room`, `Reading`, `Anomaly`, `Alert`, `IoTDevice`. |
-| `backend/schemas.py` | Pydantic validation models (`Room`, `User`, `Reading`, `Token`, `IoTReadingCreate`, `IoTDeviceSchema`). |
+| `backend/schemas.py` | Pydantic validation models (`Room`, `User`, `Reading`, `Token`, `IoTReadingCreate`, `IoTDeviceSchema` without exposed token). |
 | `backend/utils.py` | Password hashing (`passlib` + `bcrypt==4.0.1`) and HS256 JWT token generation/decoding. |
-| `backend/seed.py` | Creates SQLite tables and seeds Blocks `A`–`C` (30 rooms), Admin & Student accounts, 24h baseline readings across blocks, an initial abnormal reading + alert for `A001`, and a demo `IoTDevice`. |
+| `backend/seed.py` | Idempotently initializes tables, Blocks `A`–`C` (30 rooms), configured Admin & Student accounts, 24h baseline readings, an initial `A001` alert, and demo `IoTDevice`. |
 | `backend/ml_service.py` | Loads `.pkl` models on startup; provides `ml_engine.predict_anomaly()`, `record_and_evaluate_reading()`, the 10-second `simulate_new_reading()` job, and `predict_room_consumption()` (7-day DB historical baseline + Random Forest forecast). |
-| `backend/routers/iot.py` | Hardware/simulator ingestion endpoints (`POST /api/v1/iot/readings`, `GET /api/v1/iot/devices`, `POST /api/v1/iot/devices/{id}/relay`). |
-| `backend/main.py` | FastAPI app entry point: APScheduler 10s background simulator, auth (`/api/v1/auth/login`, `/api/v1/users/me`), blocks/rooms (`/api/v1/blocks`, `/api/v1/rooms/overview`, `/api/v1/rooms/{id}/readings`), analytics (`/api/v1/analytics/summary`), alerts (`/api/v1/alerts`, `/api/v1/alerts/{id}/resolve`), demo injector (`/api/v1/anomalies/inject`), forecasting (`/api/v1/predictions/{room_id}`), and recommendations (`/api/v1/recommendations/{room_id}`). |
+| `backend/routers/iot.py` | Device-token-protected hardware ingestion (`POST /api/v1/iot/readings`) and admin-only device/relay routes (`GET /api/v1/iot/devices`, `POST /api/v1/iot/devices/{id}/relay`). |
+| `backend/main.py` | FastAPI app entry point: `/health`, startup init, APScheduler 10s simulator, auth (`/api/v1/auth/login`, `/api/v1/users/me`), role-scoped blocks/rooms, analytics, alerts, `/api/v1/demo/live-run`, `/api/v1/demo/reset`, `/api/v1/anomalies/inject`, predictions, and recommendations. |
 
 ### Frontend (`frontend/src/`)
 | File | Role |
 | :--- | :--- |
-| `frontend/src/api/axios.js` | Axios client pointing to `http://localhost:8000/api/v1` with automatic JWT `Authorization: Bearer ...` header attachment. |
+| `frontend/src/api/axios.js` | Axios client reading `VITE_API_BASE_URL` (with `DEV` fallback) and attaching JWT `Authorization: Bearer ...` headers. |
 | `frontend/src/context/AuthContext.jsx` | Stores user session state, `login()`, `logout()`, and initial `/users/me` verification. |
 | `frontend/src/context/FacilityDataContext.jsx` | Shared live telemetry polling context (10s interval) syncing summary analytics, rooms overview, active alerts, and IoT devices. |
 | `frontend/src/styles/tokens.js` | Dark architectural color tokens (`#171916`, `#20231E`, `#292D27`, `#F2F0E9`, `#A0AA87`, `#D7A75C`, `#C96B60`) and chart styling helpers. |

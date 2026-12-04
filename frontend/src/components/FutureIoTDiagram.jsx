@@ -22,7 +22,7 @@ const NODES = {
     title: 'ESP32 DevKit v1 Microcontroller',
     badge: 'Virtual / Future Edge Node',
     pins: 'GPIO 16/17 (PZEM), GPIO 4 (YF-S201), D26 (Relay LED)',
-    payload: 'device_token = "esp32_demo_room_101"',
+    payload: 'device_token = "<configured-device-token>"',
     detail:
       'Aggregates readings every 10 seconds and dispatches JSON payloads over Wi-Fi; switches relay output D26 if backend marks supply cutoff.',
   },
