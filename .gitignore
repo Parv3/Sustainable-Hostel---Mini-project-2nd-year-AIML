@@ -1,0 +1,39 @@
+# Python virtual environments
+venv/
+.venv/
+backend/venv/
+
+# Node dependencies and build outputs
+node_modules/
+frontend/node_modules/
+dist/
+build/
+frontend/dist/
+
+# Local databases and logs
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Secrets and environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Caches and OS metadata
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.vite/
+.DS_Store
+Thumbs.db
+
+# Temporary generated datasets, archives, and internal recovery artifacts
+*.csv
+*.zip
+_recovered_snapshot/
+RECOVERY_REPORT.md

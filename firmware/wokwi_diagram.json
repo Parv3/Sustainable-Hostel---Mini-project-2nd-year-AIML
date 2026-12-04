@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "author": "SmartHostel Future IoT Extension",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "wokwi-esp32-devkit-v1", "id": "esp", "top": 40, "left": 140, "attrs": {} },
+    { "type": "wokwi-potentiometer", "id": "potElec", "top": 20, "left": -40, "attrs": { "label": "Electricity Load (kWh)" } },
+    { "type": "wokwi-potentiometer", "id": "potWater", "top": 150, "left": -40, "attrs": { "label": "Water Flow (L)" } },
+    { "type": "wokwi-led", "id": "relayLed", "top": 80, "left": 330, "attrs": { "color": "green", "label": "Relay Status" } }
+  ],
+  "connections": [
+    [ "potElec:VCC", "esp:3V3", "red", [] ],
+    [ "potElec:GND", "esp:GND.1", "black", [] ],
+    [ "potElec:SIG", "esp:D34", "gold", [] ],
+    [ "potWater:VCC", "esp:3V3", "red", [] ],
+    [ "potWater:GND", "esp:GND.1", "black", [] ],
+    [ "potWater:SIG", "esp:D35", "blue", [] ],
+    [ "relayLed:A", "esp:D26", "green", [] ],
+    [ "relayLed:C", "esp:GND.2", "black", [] ]
+  ]
+}

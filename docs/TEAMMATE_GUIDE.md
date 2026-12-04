@@ -1,0 +1,70 @@
+# SmartHostel — Teammate Guide
+
+This guide explains the **exact files** in the repository and how data flows end-to-end from simulated/IoT readings through the ML models into the React dashboard.
+
+---
+
+## 1. Important Files Map
+
+### Machine Learning Pipeline (`ml_research/`)
+| File | Role |
+| :--- | :--- |
+| `ml_research/generate_data.py` | Generates `synthetic_hostel_data.csv` (36,000 hourly rows across Blocks `A`–`E`, 10 rooms each, with morning/evening/night multipliers, weekend multipliers, Gaussian noise, and ~1% injected wastage anomalies). |
+| `ml_research/train_anomaly.py` | Trains two separate `IsolationForest(contamination=0.01)` models on `['hour_of_day', 'day_of_week', 'electricity_kwh']` and `['hour_of_day', 'day_of_week', 'water_liters']`, saving `backend/ml_models/iso_forest_elec.pkl` and `iso_forest_water.pkl`. |
+| `ml_research/train_forecast.py` | Trains two `RandomForestRegressor` models on `['hour_of_day', 'day_of_week', 'is_weekend', 'block_encoded', 'room_encoded']` and saves `rf_forecast_elec.pkl`, `rf_forecast_water.pkl`, and `label_encoders.pkl`. |
+
+### Backend (`backend/`)
+| File | Role |
+| :--- | :--- |
+| `backend/database.py` | SQLite connection (`sqlite:///./smarthostel.db`), `SessionLocal`, and `Base`. |
+| `backend/models.py` | SQLAlchemy ORM tables: `User`, `HostelBlock`, `Room`, `Reading`, `Anomaly`, `Alert`, `IoTDevice`. |
+| `backend/schemas.py` | Pydantic validation models (`Room`, `User`, `Reading`, `Token`, `IoTReadingCreate`, `IoTDeviceSchema`). |
+| `backend/utils.py` | Password hashing (`passlib` + `bcrypt==4.0.1`) and HS256 JWT token generation/decoding. |
+| `backend/seed.py` | Creates SQLite tables and seeds Blocks `A`–`C` (30 rooms), Admin & Student accounts, 24h baseline readings across blocks, an initial abnormal reading + alert for `A001`, and a demo `IoTDevice`. |
+| `backend/ml_service.py` | Loads `.pkl` models on startup; provides `ml_engine.predict_anomaly()`, `record_and_evaluate_reading()`, the 10-second `simulate_new_reading()` job, and `predict_room_consumption()` (7-day DB historical baseline + Random Forest forecast). |
+| `backend/routers/iot.py` | Hardware/simulator ingestion endpoints (`POST /api/v1/iot/readings`, `GET /api/v1/iot/devices`, `POST /api/v1/iot/devices/{id}/relay`). |
+| `backend/main.py` | FastAPI app entry point: APScheduler 10s background simulator, auth (`/api/v1/auth/login`, `/api/v1/users/me`), blocks/rooms (`/api/v1/blocks`, `/api/v1/rooms/overview`, `/api/v1/rooms/{id}/readings`), analytics (`/api/v1/analytics/summary`), alerts (`/api/v1/alerts`, `/api/v1/alerts/{id}/resolve`), demo injector (`/api/v1/anomalies/inject`), forecasting (`/api/v1/predictions/{room_id}`), and recommendations (`/api/v1/recommendations/{room_id}`). |
+
+### Frontend (`frontend/src/`)
+| File | Role |
+| :--- | :--- |
+| `frontend/src/api/axios.js` | Axios client pointing to `http://localhost:8000/api/v1` with automatic JWT `Authorization: Bearer ...` header attachment. |
+| `frontend/src/context/AuthContext.jsx` | Stores user session state, `login()`, `logout()`, and initial `/users/me` verification. |
+| `frontend/src/App.jsx` | React Router setup (`/` Login, `/dashboard` role-routed to Admin or Student) and top navigation bar. |
+| `frontend/src/pages/Login.jsx` | Login form with one-click Demo Account fill buttons. |
+| `frontend/src/pages/AdminDashboard.jsx` | Admin view with 3 tabs (`Analytics Overview`, `3D Hostel View`, `Future IoT Blueprint`), live 10s polling, spike simulation buttons, alert resolution, and IoT relay toggles. |
+| `frontend/src/pages/StudentDashboard.jsx` | Student view showing `A001` readings line chart, 7-day AI baseline forecast bar chart, active room alerts, and rule-based recommendations. |
+| `frontend/src/components/Hostel3DView.jsx` | Interactive 3D isometric hostel block/room campus view powered by `GET /api/v1/rooms/overview`. |
+| `frontend/src/components/FutureIoTDiagram.jsx` | Clearly labelled future-phase ESP32 hardware schematic and Wokwi starter guide. |
+
+### Optional Future Hardware (`firmware/` & `docs/iot-simulation/`)
+| File | Role |
+| :--- | :--- |
+| `firmware/esp32_smarthostel.ino` | Arduino C++ sketch for ESP32 / Wokwi to POST live readings to `/api/v1/iot/readings`. |
+| `firmware/wokwi_diagram.json` | Wokwi simulator wiring diagram (ESP32 + 2 potentiometers + relay LED). |
+| `docs/iot-simulation/` | Complete Wokwi starter (`diagram.json`, `sketch.ino`, `README.md`) labelled as future physical implementation. |
+
+---
+
+## 2. End-to-End Data Flow
+
+```text
+[10s APScheduler Simulator]  OR  [Admin "Simulate Spike"]  OR  [Future ESP32 POST /api/v1/iot/readings]
+                                             |
+                                             v
+                    backend/ml_service.py :: record_and_evaluate_reading()
+                      1. Saves Reading(room_id, electricity_kwh, water_liters) to SQLite
+                      2. Runs Isolation Forest (iso_forest_elec.pkl, iso_forest_water.pkl)
+                      3. If prediction == -1: inserts Anomaly + Alert rows in SQLite
+                                             |
+                                             v
+                           FastAPI REST API (/api/v1/*) & SQLite DB
+                      - /analytics/summary  -> aggregates real DB totals & blocks
+                      - /rooms/overview     -> feeds 3D Hostel View room states
+                      - /alerts             -> feeds Admin & Student alert lists
+                      - /predictions/{id}   -> blends room DB history + Random Forest
+                                             |
+                                             v
+                       React Dashboard (AdminDashboard / StudentDashboard)
+                      Polls backend every 10s -> Recharts + 3D Hostel Twin update live
+```

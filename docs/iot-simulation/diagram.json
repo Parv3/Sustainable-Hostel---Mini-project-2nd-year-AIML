@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "author": "SmartHostel Future Physical Implementation",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "wokwi-esp32-devkit-v1", "id": "esp", "top": 50, "left": 160, "attrs": {} },
+    { "type": "wokwi-potentiometer", "id": "pzemSim", "top": 20, "left": -40, "attrs": { "label": "PZEM-004T Sim (kWh)" } },
+    { "type": "wokwi-potentiometer", "id": "yfs201Sim", "top": 160, "left": -40, "attrs": { "label": "YF-S201 Sim (Liters)" } },
+    { "type": "wokwi-resistor", "id": "r1", "top": 135, "left": 300, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "relayLed", "top": 95, "left": 380, "attrs": { "color": "green", "label": "Relay Status" } }
+  ],
+  "connections": [
+    [ "esp:TX0", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX0", "$serialMonitor:TX", "", [] ],
+    [ "pzemSim:VCC", "esp:3V3", "red", [] ],
+    [ "pzemSim:GND", "esp:GND.1", "black", [] ],
+    [ "pzemSim:SIG", "esp:D34", "gold", [] ],
+    [ "yfs201Sim:VCC", "esp:3V3", "red", [] ],
+    [ "yfs201Sim:GND", "esp:GND.2", "black", [] ],
+    [ "yfs201Sim:SIG", "esp:D35", "blue", [] ],
+    [ "esp:D26", "r1:1", "green", [] ],
+    [ "r1:2", "relayLed:A", "green", [] ],
+    [ "relayLed:C", "esp:GND.2", "black", [] ]
+  ]
+}
