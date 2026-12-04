@@ -34,6 +34,7 @@ SmartHostel addresses this gap through four connected layers:
 ## System Architecture
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'darkMode': true, 'background': '#171916', 'primaryColor': '#20231E', 'primaryTextColor': '#F2F0E9', 'primaryBorderColor': '#A0AA87', 'lineColor': '#858E6C', 'secondaryColor': '#292D27', 'tertiaryColor': '#171916', 'mainBkg': '#20231E', 'nodeBorder': '#A0AA87', 'edgeLabelBackground': '#171916', 'textColor': '#F2F0E9'}}}%%
 flowchart LR
     A["Simulated IoT Telemetry / Future ESP32"] -->|HTTP JSON POST| B["FastAPI Backend"]
     B -->|SQLAlchemy ORM| C["SQLite Database"]
@@ -63,23 +64,23 @@ Training data is generated synthetically by `ml_research/generate_data.py` (`36,
 
 ## Application Screenshots
 
-All screenshots below were captured from the live running application (`http://localhost:5173`) backed by the FastAPI server and SQLite database.
+All screenshots below were captured from the live running application (`http://localhost:5173`) backed by the FastAPI server and SQLite database at `1440x900` in the dark architectural operational theme (`#171916` / `#20231E`).
 
-**Admin Dashboard — Analytics Overview**
+**Admin Overview — Campus Facility Summary & 3D Twin Centerpiece**
 
-<img src="docs/screenshots/admin-overview.png" alt="SmartHostel Admin Dashboard showing total electricity, water, active anomalies, block comparison, and hourly trend" width="100%" />
+<img src="docs/screenshots/admin-overview.png" alt="SmartHostel Admin Overview showing the interactive 3D Hostel Twin centerpiece, Campus Summary KPIs, live consumption trends, and active alerts" width="100%" />
 
-**Interactive 3D Hostel Digital Twin (`Blocks A, B, C`)**
+**Interactive 3D Hostel Explorer (`Blocks A, B, C`) & Room Telemetry Drawer**
 
-<img src="docs/screenshots/hostel-3d-twin.png" alt="Interactive 3D Hostel Digital Twin displaying color-coded rooms across Blocks A, B, and C alongside room A001 anomaly history" width="100%" />
+<img src="docs/screenshots/hostel-3d-twin.png" alt="Interactive 3D Hostel Explorer displaying color-coded rooms across Blocks A, B, and C alongside live room B002 telemetry and anomaly history" width="100%" />
 
-**Student Room Dashboard & 7-Day Forecast**
+**Student Portal — Room Consumption, 7-Day Forecast & Conservation Tips**
 
-<img src="docs/screenshots/student-dashboard.png" alt="Student Dashboard displaying room A001 active alert, recent electricity and water readings, and 7-day baseline forecast" width="100%" />
+<img src="docs/screenshots/student-dashboard.png" alt="Student Dashboard displaying room A001 recent electricity and water readings, 7-day baseline forecast, and conservation tips" width="100%" />
 
-**Future Physical IoT Hardware Blueprint**
+**Technical Architecture & Live Simulation Console (`/presentation/technical`)**
 
-<img src="docs/screenshots/future-iot-blueprint.png" alt="Interactive Future Physical Implementation hardware blueprint showing PZEM-004T, YF-S201, ESP32, Wi-Fi, and FastAPI backend" width="100%" />
+<img src="docs/screenshots/technical-demo.png" alt="Admin Technical Architecture and Live Simulation route showing Run Live Demo execution logs, Reset Demo control, IoT relay toggles, and Future Physical Implementation hardware blueprint" width="100%" />
 
 Additional notes on captured views are maintained in [`docs/screenshots/README.md`](docs/screenshots/README.md).
 
@@ -114,13 +115,20 @@ SmartHostel/
 │   ├── src/
 │   │   ├── api/axios.js            # Axios instance & JWT request interceptor
 │   │   ├── components/
+│   │   │   ├── layout/AppShell.jsx # Persistent role-aware navigation shell
+│   │   │   ├── ui/DesignSystem.jsx # Editorial UI primitives (metrics, drawers, pills)
 │   │   │   ├── FutureIoTDiagram.jsx
 │   │   │   └── Hostel3DView.jsx    # 3D isometric twin + 2D floor-plan fallback
-│   │   ├── context/AuthContext.jsx
-│   │   └── pages/
-│   │       ├── AdminDashboard.jsx
-│   │       ├── Login.jsx
-│   │       └── StudentDashboard.jsx
+│   │   ├── context/
+│   │   │   ├── AuthContext.jsx
+│   │   │   └── FacilityDataContext.jsx
+│   │   ├── pages/
+│   │   │   ├── admin/              # AdminOverview, HostelExplorer, Consumption, Alerts, Rooms, Reports, Settings
+│   │   │   ├── student/            # StudentDashboard, Consumption, Alerts, Tips, Profile
+│   │   │   ├── Login.jsx
+│   │   │   └── TechnicalDemo.jsx   # /presentation/technical live demo & hardware route
+│   │   ├── styles/tokens.js        # Dark architectural palette & chart theme tokens
+│   │   └── utils/formatters.js
 │   └── package.json
 ├── docs/
 │   ├── assets/smarthostel-hero.svg # Architectural cutaway hero illustration
@@ -187,7 +195,7 @@ Demo credentials seeded by `backend/seed.py`:
 - **Admin / Warden:** `admin@smarthostel.com` / `admin123`
 - **Student (`A001`):** `student@smarthostel.com` / `student123`
 
-Inside the Admin Dashboard, **Reset Demo** restores the database to its clean `145`-reading seeded baseline, and **Run Live Demo** sends three normal readings followed by an injected electricity or water spike through `POST /api/v1/iot/readings` to demonstrate live Isolation Forest alert creation and 3D room state updates. Full walkthrough steps are documented in [`DEMO_RUNBOOK.md`](DEMO_RUNBOOK.md).
+Inside the Admin sidebar, open **Technical Demo** (`/presentation/technical`) to access **Reset Demo** (restoring the database to its clean `145`-reading seeded baseline) and **Run Live Demo** (sending three normal readings followed by an injected electricity or water spike through `POST /api/v1/iot/readings` to demonstrate live Isolation Forest alert creation and 3D room state updates), or switch to **Hostel Explorer** (`/admin/explorer`) for the full interactive 3D/2D twin. Full walkthrough steps are documented in [`DEMO_RUNBOOK.md`](DEMO_RUNBOOK.md).
 
 ## Future Physical IoT Architecture
 

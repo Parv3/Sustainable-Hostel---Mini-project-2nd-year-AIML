@@ -30,11 +30,27 @@ This guide explains the **exact files** in the repository and how data flows end
 | :--- | :--- |
 | `frontend/src/api/axios.js` | Axios client pointing to `http://localhost:8000/api/v1` with automatic JWT `Authorization: Bearer ...` header attachment. |
 | `frontend/src/context/AuthContext.jsx` | Stores user session state, `login()`, `logout()`, and initial `/users/me` verification. |
-| `frontend/src/App.jsx` | React Router setup (`/` Login, `/dashboard` role-routed to Admin or Student) and top navigation bar. |
-| `frontend/src/pages/Login.jsx` | Login form with one-click Demo Account fill buttons. |
-| `frontend/src/pages/AdminDashboard.jsx` | Admin view with 3 tabs (`Analytics Overview`, `3D Hostel View`, `Future IoT Blueprint`), live 10s polling, spike simulation buttons, alert resolution, and IoT relay toggles. |
-| `frontend/src/pages/StudentDashboard.jsx` | Student view showing `A001` readings line chart, 7-day AI baseline forecast bar chart, active room alerts, and rule-based recommendations. |
-| `frontend/src/components/Hostel3DView.jsx` | Interactive 3D isometric hostel block/room campus view powered by `GET /api/v1/rooms/overview`. |
+| `frontend/src/context/FacilityDataContext.jsx` | Shared live telemetry polling context (10s interval) syncing summary analytics, rooms overview, active alerts, and IoT devices. |
+| `frontend/src/styles/tokens.js` | Dark architectural color tokens (`#171916`, `#20231E`, `#292D27`, `#F2F0E9`, `#A0AA87`, `#D7A75C`, `#C96B60`) and chart styling helpers. |
+| `frontend/src/utils/formatters.js` | Shared formatting utilities for telemetry units, timestamps, and status badges. |
+| `frontend/src/components/ui/DesignSystem.jsx` | Reusable editorial UI primitives (metric panels, status pills, buttons, drawers, tables). |
+| `frontend/src/components/layout/AppShell.jsx` | Role-aware persistent sidebar shell and top bar navigation across Admin and Student routes. |
+| `frontend/src/App.jsx` | React Router setup (`/` Login, `/dashboard`, `/admin/*` views, `/student/*` views, and `/presentation/technical`). |
+| `frontend/src/pages/Login.jsx` | Editorial dark-mode sign-in portal with one-click Admin and Student demo credentials. |
+| `frontend/src/pages/admin/AdminOverview.jsx` | Admin `/dashboard` combining the 3D Hostel Twin centerpiece with Campus Summary KPIs, hourly trend, and recent alerts. |
+| `frontend/src/pages/admin/HostelExplorer.jsx` | Dedicated 3D/2D Hostel Digital Twin explorer (`/admin/explorer`) with block/floor filtering and room telemetry drawer. |
+| `frontend/src/pages/admin/AdminConsumption.jsx` | Facility consumption analytics and block-level comparisons (`/admin/consumption`). |
+| `frontend/src/pages/admin/AdminAlerts.jsx` | Active & resolved anomaly alert queue with severity filtering and resolution actions (`/admin/alerts`). |
+| `frontend/src/pages/admin/AdminRooms.jsx` | Directory and per-room inspection across all 30 seeded rooms (`/admin/rooms`). |
+| `frontend/src/pages/admin/AdminReports.jsx` | Operational summaries and exportable CSV utility reports (`/admin/reports`). |
+| `frontend/src/pages/admin/AdminSettings.jsx` | Workspace configuration and threshold/device overview (`/admin/settings`). |
+| `frontend/src/pages/TechnicalDemo.jsx` | Admin-only presentation & hardware route (`/presentation/technical`) with **Run Live Demo**, **Reset Demo**, IoT relay toggles, and Future Physical IoT Blueprint. |
+| `frontend/src/pages/student/StudentDashboard.jsx` | Student `/dashboard` showing room `A001` live consumption, 7-day forecast, alerts, and efficiency tips. |
+| `frontend/src/pages/student/StudentConsumption.jsx` | Detailed room electricity and water trend view (`/student/consumption`). |
+| `frontend/src/pages/student/StudentAlerts.jsx` | Room-scoped anomaly history and alert feed (`/student/alerts`). |
+| `frontend/src/pages/student/StudentTips.jsx` | Conservation guidance and rule-based + ML-backed efficiency tips (`/student/tips`). |
+| `frontend/src/pages/student/StudentProfile.jsx` | Student account and assigned room metadata (`/student/profile`). |
+| `frontend/src/components/Hostel3DView.jsx` | Interactive 3D isometric hostel block/room campus view powered by `GET /api/v1/rooms/overview` with 2D floor-plan fallback. |
 | `frontend/src/components/FutureIoTDiagram.jsx` | Clearly labelled future-phase ESP32 hardware schematic and Wokwi starter guide. |
 
 ### Optional Future Hardware (`firmware/` & `docs/iot-simulation/`)
@@ -65,6 +81,6 @@ This guide explains the **exact files** in the repository and how data flows end
                       - /predictions/{id}   -> blends room DB history + Random Forest
                                              |
                                              v
-                       React Dashboard (AdminDashboard / StudentDashboard)
+                       React Dashboard (AdminOverview / StudentDashboard)
                       Polls backend every 10s -> Recharts + 3D Hostel Twin update live
 ```

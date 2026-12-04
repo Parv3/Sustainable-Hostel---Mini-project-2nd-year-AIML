@@ -32,20 +32,20 @@ npm run dev
 
 1. **Reset to Clean Baseline (Pre-Demo):**
    - Log in as **Admin** (`admin@smarthostel.com` / `admin123`).
-   - Click **Reset Demo** in the top-right toolbar. This removes post-seed demo readings/alerts while preserving all `145` original seed readings, `30` rooms across Blocks A/B/C, and the initial seeded `A001` baseline alert.
-2. **Admin Overview (`Analytics Overview` tab):**
-   - Show Total Electricity, Total Water, Active Anomalies, Block Consumption Comparison (`Block A`, `Block B`, `Block C`), Hourly Trend, and IoT Relay Controls.
-3. **One-Click Live Demo (Admin):**
-   - Choose `Elec Spike` (or `Water Leak`) next to **Run Live Demo** and click **Run Live Demo**.
-   - Point out the **One-Click Live Demo Execution Log**: 3 normal sensor readings (`anomaly_detected=false`) followed by 1 abnormal spike (`anomaly_detected=true`, negative Isolation Forest score) routed through `POST /api/v1/iot/readings`.
-   - Confirm KPIs and Active Anomaly Alerts update live.
-4. **3D Hostel Digital Twin (`3D Hostel Twin` tab):**
-   - Switch to **3D Hostel Twin**, drag/orbit Blocks A–C, and click room `A001` (or `B001`) to display real recent readings and full anomaly history from SQLite.
+   - Open **Technical Demo** (`/presentation/technical`) from the left navigation rail and click **Reset Demo**. This removes post-seed demo readings/alerts while preserving all `145` original seed readings, `30` rooms across Blocks A/B/C, and the initial seeded `A001` baseline alert.
+2. **Admin Overview (`/dashboard`):**
+   - Walk through the interactive **3D Hostel Digital Twin** centerpiece alongside Total Electricity, Total Water, Active Anomalies, Block Consumption Comparison (`Block A`, `Block B`, `Block C`), and recent facility alerts.
+3. **One-Click Live Demo (`/presentation/technical`):**
+   - Choose `Electricity Spike` (or `Water Leak`) and click **Run Live Demo**.
+   - Point out the **Live Demo Execution Log**: 3 normal sensor readings (`anomaly_detected=false`) followed by 1 abnormal spike (`anomaly_detected=true`, negative Isolation Forest score) routed through `POST /api/v1/iot/readings`.
+   - Confirm KPIs and Active Anomaly Alerts update live (and test the **IoT Relay** controls or **Reset Demo**).
+4. **3D Hostel Explorer (`/admin/explorer`):**
+   - Switch to **Hostel Explorer**, orbit/tilt Blocks A–C, filter by block or floor, and click room `A001` or `B002` to display real recent readings and full anomaly history from SQLite.
    - Toggle **2D Fallback** to show the flat floor-plan view for all 30 rooms.
-5. **Future IoT Blueprint (`Future IoT Hardware` tab):**
-   - Show the **FUTURE PHYSICAL IMPLEMENTATION** diagram (`PZEM-004T`, `YF-S201`, `ESP32`, `Wi-Fi`, `FastAPI`), click nodes to inspect pin mappings, and toggle **Anomaly Cutoff Flow**.
+5. **Future IoT Blueprint (`/presentation/technical`):**
+   - Scroll to the **FUTURE PHYSICAL IMPLEMENTATION** diagram (`PZEM-004T`, `YF-S201`, `ESP32`, `Wi-Fi`, `FastAPI`), click nodes to inspect pin mappings, and toggle **Anomaly Cutoff Flow**.
 6. **Student View:**
-   - Click **Logout**, log in as **Student** (`student@smarthostel.com` / `student123`), and walk through Room `A001`'s 24-reading chart, 7-day AI Baseline Forecast (`RandomForestRegressor` + DB history), and Smart Efficiency Recommendations.
+   - Click **Sign Out**, log in as **Student** (`student@smarthostel.com` / `student123`), and walk through Room `A001`'s `/dashboard`, `/student/consumption` 24-reading chart, 7-day AI Baseline Forecast (`RandomForestRegressor` + DB history), and `/student/tips` Smart Efficiency Recommendations.
 
 ---
 

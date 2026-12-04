@@ -1,52 +1,52 @@
 import React, { useState } from 'react';
-import { Cpu, Wifi, Zap, Droplets, ShieldAlert, Server } from 'lucide-react';
+import { Cpu, Wifi, ShieldAlert } from 'lucide-react';
 
 const NODES = {
   pzem: {
     title: 'PZEM-004T Energy Meter',
-    badge: 'AC Power Sensor',
-    pins: 'UART RX2 = GPIO 16, TX2 = GPIO 17 (or ADC GPIO 34 in Wokwi)',
+    badge: 'Future Physical AC Sensor',
+    pins: 'UART RX2 = GPIO 16, TX2 = GPIO 17 (or Potentiometer D34 in Wokwi)',
     payload: 'electricity_kwh (float), current_amps (float)',
     detail:
       'Non-invasive CT coil clamps around the room AC live wire to measure RMS current, voltage, and cumulative kWh without cutting mains wiring.',
   },
   water: {
     title: 'YF-S201 Water-Flow Sensor',
-    badge: 'Hall-Effect Flow Sensor',
-    pins: 'Pulse Signal = GPIO 4 (Interrupt) | VCC = 5V | GND = GND',
+    badge: 'Future Physical Flow Sensor',
+    pins: 'Pulse Signal = GPIO 4 Interrupt (or Potentiometer D35 in Wokwi)',
     payload: 'water_liters (float), flow_rate_lpm (float)',
     detail:
       'Inline water turbine generates hall-effect pulses proportional to liters/minute. ESP32 counts pulses every 10s to detect continuous tap leaks.',
   },
   esp32: {
     title: 'ESP32 DevKit v1 Microcontroller',
-    badge: 'Edge Node',
-    pins: 'GPIO 16/17 (PZEM), GPIO 4 (YF-S201), GPIO 26 (Relay Output)',
+    badge: 'Virtual / Future Edge Node',
+    pins: 'GPIO 16/17 (PZEM), GPIO 4 (YF-S201), D26 (Relay LED)',
     payload: 'device_token = "esp32_demo_room_101"',
     detail:
-      'Aggregates sensor readings every 10 seconds and dispatches authenticated JSON payloads over Wi-Fi; switches GPIO 26 relay if backend flags cutoff.',
+      'Aggregates readings every 10 seconds and dispatches JSON payloads over Wi-Fi; switches relay output D26 if backend marks supply cutoff.',
   },
   wifi: {
-    title: 'Campus Wi-Fi (HTTP / REST)',
-    badge: '2.4 GHz Transport',
-    pins: 'IEEE 802.11 b/g/n → HTTPS / HTTP POST',
+    title: 'Wi-Fi / HTTP REST Transport',
+    badge: 'Network Layer',
+    pins: 'IEEE 802.11 b/g/n → HTTP POST JSON',
     payload: 'Content-Type: application/json',
     detail:
-      'Connects each room node directly to the FastAPI backend without custom MQTT brokers or extra hardware gateways.',
+      'Connects virtual simulation or future ESP32 hardware directly to FastAPI without custom MQTT brokers or intermediate gateways.',
   },
   backend: {
-    title: 'SmartHostel FastAPI + Isolation Forest',
-    badge: 'Already Implemented in MVP',
+    title: 'FastAPI + SQLite + Isolation Forest',
+    badge: 'Live Implemented Backend',
     pins: 'POST /api/v1/iot/readings',
     payload: 'Returns { relay_state, anomaly_detected, decision }',
     detail:
-      'Existing production endpoint in backend/routers/iot.py: stores reading in SQLite, runs Scikit-learn Isolation Forest, and creates Alert rows.',
+      'Production endpoint in backend/routers/iot.py: inserts Reading row in SQLite, runs Isolation Forest predict() + decision_function(), and writes Anomaly + Alert rows.',
   },
 };
 
 /**
- * Interactive Future Hardware Architecture Visualization.
- * Clearly labelled as FUTURE PHYSICAL IMPLEMENTATION — current MVP uses software simulation.
+ * Interactive Virtual Sensor & Future Physical IoT Architecture visualization.
+ * Used exclusively inside the judge-facing /presentation/technical route.
  */
 const FutureIoTDiagram = () => {
   const [selectedId, setSelectedId] = useState('esp32');
@@ -54,48 +54,52 @@ const FutureIoTDiagram = () => {
   const selected = NODES[selectedId];
 
   return (
-    <div className="space-y-6">
-      <div className="bg-amber-50 border border-amber-300 rounded-2xl p-5 flex items-start gap-3">
-        <ShieldAlert className="w-6 h-6 text-amber-600 shrink-0 mt-0.5" />
+    <div className="space-y-4">
+      <div className="bg-[#D7A75C]/12 border border-[#D7A75C]/40 rounded-lg p-4 flex items-start gap-3">
+        <ShieldAlert className="w-5 h-5 text-[#D7A75C] shrink-0 mt-0.5" />
         <div>
-          <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-200 text-amber-950 text-xs font-bold uppercase tracking-wide mb-1">
-            FUTURE PHYSICAL IMPLEMENTATION — NO PHYSICAL HARDWARE CONNECTED
+          <span className="inline-block px-2 py-0.5 rounded bg-[#D7A75C]/25 text-[#E6BF80] text-[10px] font-mono-tech font-semibold uppercase tracking-wider mb-1">
+            Virtual Simulation Active · No Physical Sensors Connected
           </span>
-          <h2 className="text-lg font-bold text-slate-800">
-            ESP32 + PZEM-004T Energy Meter + YF-S201 Water Sensor Architecture
-          </h2>
-          <p className="text-sm text-slate-600 mt-1">
-            The current college MVP runs 100% on FastAPI&apos;s software simulator and SQLite database. Click any component below
-            to inspect how optional future physical hardware (or the Wokwi simulation under{' '}
-            <code className="bg-amber-100 px-1.5 py-0.5 rounded text-xs font-mono">docs/iot-simulation/</code>) connects to{' '}
-            <code className="bg-amber-100 px-1.5 py-0.5 rounded text-xs font-mono">POST /api/v1/iot/readings</code>.
+          <h3 className="text-sm font-semibold text-[#F2F0E9]">
+            Virtual Sensor-to-Server Pipeline &amp; Future Physical Hardware Plan
+          </h3>
+          <p className="text-xs text-[#A4A69A] mt-1 leading-relaxed">
+            Currently, all telemetry flows via software simulation and HTTP test payloads. For future physical
+            deployment, an ESP32 + PZEM-004T + YF-S201 node (prototyped in{' '}
+            <code className="font-mono-tech text-[#F2F0E9]">docs/iot-simulation/</code>) posts to the exact same{' '}
+            <code className="font-mono-tech text-[#F2F0E9]">POST /api/v1/iot/readings</code> endpoint.
           </p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Interactive SVG Circuit / Architecture */}
-        <div className="lg:col-span-2 bg-white rounded-2xl p-6 shadow-sm border border-slate-100 space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Interactive SVG Architecture */}
+        <div className="lg:col-span-8 bg-[#20231E] border border-[#2E332B] rounded-lg p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
-              <Cpu className="w-5 h-5 text-emerald-600" />
-              Interactive Future-IoT Circuit &amp; Signal Flow (Click a Node)
-            </h3>
-            <div className="flex gap-1.5 bg-slate-100 p-1 rounded-lg text-xs">
+            <h4 className="text-sm font-semibold text-[#F2F0E9] flex items-center gap-2">
+              <Cpu className="w-4 h-4 text-[#A0AA87]" />
+              Interactive Signal Flow (Click Any Node)
+            </h4>
+            <div className="flex gap-1 bg-[#171916] border border-[#2E332B] p-0.5 rounded-md text-[11px]">
               <button
                 type="button"
                 onClick={() => setSignalMode('normal')}
-                className={`px-2.5 py-1 rounded-md cursor-pointer ${
-                  signalMode === 'normal' ? 'bg-emerald-600 text-white font-semibold' : 'text-slate-600'
+                className={`px-2.5 py-1 rounded cursor-pointer ${
+                  signalMode === 'normal'
+                    ? 'bg-[#829D78] text-[#171916] font-semibold'
+                    : 'text-[#A4A69A] hover:text-[#F2F0E9]'
                 }`}
               >
-                Normal Telemetry Flow
+                Normal Baseline Flow
               </button>
               <button
                 type="button"
                 onClick={() => setSignalMode('cutoff')}
-                className={`px-2.5 py-1 rounded-md cursor-pointer ${
-                  signalMode === 'cutoff' ? 'bg-red-600 text-white font-semibold' : 'text-slate-600'
+                className={`px-2.5 py-1 rounded cursor-pointer ${
+                  signalMode === 'cutoff'
+                    ? 'bg-[#C96B60] text-[#171916] font-semibold'
+                    : 'text-[#A4A69A] hover:text-[#F2F0E9]'
                 }`}
               >
                 Anomaly Cutoff Flow
@@ -103,29 +107,35 @@ const FutureIoTDiagram = () => {
             </div>
           </div>
 
-          <svg viewBox="0 0 900 320" className="w-full h-auto bg-slate-950 rounded-xl p-3">
-            {/* Watermark */}
-            <text x="450" y="24" textAnchor="middle" fill="#fbbf24" fontSize="11" fontWeight="bold" letterSpacing="2">
-              FUTURE PHYSICAL IMPLEMENTATION (WOKWI SIMULATION READY)
+          <svg viewBox="0 0 900 310" className="w-full h-auto bg-[#171916] border border-[#2E332B] rounded-md p-2">
+            <text
+              x="450"
+              y="22"
+              textAnchor="middle"
+              fill="#D7A75C"
+              fontSize="10"
+              fontWeight="bold"
+              letterSpacing="1.6"
+            >
+              VIRTUAL TELEMETRY &amp; FUTURE PHYSICAL ARCHITECTURE (WOKWI READY)
             </text>
 
-            {/* Connections */}
             <line
               x1="210"
               y1="95"
               x2="295"
               y2="145"
-              stroke={selectedId === 'pzem' || selectedId === 'esp32' ? '#fbbf24' : '#475569'}
-              strokeWidth="3"
+              stroke={selectedId === 'pzem' || selectedId === 'esp32' ? '#D7A75C' : '#3E4439'}
+              strokeWidth="2.5"
               strokeDasharray="6,4"
             />
             <line
               x1="210"
-              y1="235"
+              y1="230"
               x2="295"
               y2="185"
-              stroke={selectedId === 'water' || selectedId === 'esp32' ? '#60a5fa' : '#475569'}
-              strokeWidth="3"
+              stroke={selectedId === 'water' || selectedId === 'esp32' ? '#A0AA87' : '#3E4439'}
+              strokeWidth="2.5"
               strokeDasharray="6,4"
             />
             <line
@@ -133,16 +143,16 @@ const FutureIoTDiagram = () => {
               y1="165"
               x2="545"
               y2="165"
-              stroke={signalMode === 'cutoff' ? '#ef4444' : '#4ade80'}
-              strokeWidth="3.5"
+              stroke={signalMode === 'cutoff' ? '#C96B60' : '#829D78'}
+              strokeWidth="3"
             />
             <line
               x1="665"
               y1="165"
               x2="725"
               y2="165"
-              stroke={signalMode === 'cutoff' ? '#ef4444' : '#4ade80'}
-              strokeWidth="3.5"
+              stroke={signalMode === 'cutoff' ? '#C96B60' : '#829D78'}
+              strokeWidth="3"
             />
 
             {/* PZEM-004T */}
@@ -151,20 +161,20 @@ const FutureIoTDiagram = () => {
                 x="25"
                 y="50"
                 width="185"
-                height="90"
-                rx="10"
-                fill="#1e293b"
-                stroke={selectedId === 'pzem' ? '#fde047' : '#f59e0b'}
-                strokeWidth={selectedId === 'pzem' ? '3.5' : '2'}
+                height="88"
+                rx="6"
+                fill="#20231E"
+                stroke={selectedId === 'pzem' ? '#F0EFE8' : '#D7A75C'}
+                strokeWidth={selectedId === 'pzem' ? '2.5' : '1.5'}
               />
-              <text x="117" y="82" textAnchor="middle" fill="#fbbf24" fontSize="13" fontWeight="bold">
-                PZEM-004T
+              <text x="117" y="80" textAnchor="middle" fill="#D7A75C" fontSize="13" fontWeight="bold">
+                PZEM-004T Meter
               </text>
-              <text x="117" y="102" textAnchor="middle" fill="#cbd5e1" fontSize="11">
-                Energy Meter (kWh / A)
+              <text x="117" y="100" textAnchor="middle" fill="#F2F0E9" fontSize="11">
+                Electricity (kWh / A)
               </text>
-              <text x="117" y="122" textAnchor="middle" fill="#94a3b8" fontSize="10">
-                UART GPIO 16 / 17
+              <text x="117" y="120" textAnchor="middle" fill="#A4A69A" fontSize="10">
+                UART GPIO 16/17 · Wokwi D34
               </text>
             </g>
 
@@ -172,22 +182,22 @@ const FutureIoTDiagram = () => {
             <g onClick={() => setSelectedId('water')} className="cursor-pointer">
               <rect
                 x="25"
-                y="190"
+                y="185"
                 width="185"
-                height="90"
-                rx="10"
-                fill="#1e293b"
-                stroke={selectedId === 'water' ? '#93c5fd' : '#3b82f6'}
-                strokeWidth={selectedId === 'water' ? '3.5' : '2'}
+                height="88"
+                rx="6"
+                fill="#20231E"
+                stroke={selectedId === 'water' ? '#F0EFE8' : '#A0AA87'}
+                strokeWidth={selectedId === 'water' ? '2.5' : '1.5'}
               />
-              <text x="117" y="222" textAnchor="middle" fill="#60a5fa" fontSize="13" fontWeight="bold">
+              <text x="117" y="215" textAnchor="middle" fill="#A0AA87" fontSize="13" fontWeight="bold">
                 YF-S201 Sensor
               </text>
-              <text x="117" y="242" textAnchor="middle" fill="#cbd5e1" fontSize="11">
-                Water-Flow Sensor (L)
+              <text x="117" y="235" textAnchor="middle" fill="#F2F0E9" fontSize="11">
+                Water Flow (Liters)
               </text>
-              <text x="117" y="262" textAnchor="middle" fill="#94a3b8" fontSize="10">
-                Interrupt GPIO 4
+              <text x="117" y="255" textAnchor="middle" fill="#A4A69A" fontSize="10">
+                GPIO 4 · Wokwi D35
               </text>
             </g>
 
@@ -197,38 +207,38 @@ const FutureIoTDiagram = () => {
                 x="295"
                 y="95"
                 width="180"
-                height="140"
-                rx="12"
-                fill="#0f172a"
-                stroke={selectedId === 'esp32' ? '#86efac' : '#22c55e'}
-                strokeWidth={selectedId === 'esp32' ? '3.5' : '2'}
+                height="138"
+                rx="6"
+                fill="#20231E"
+                stroke={selectedId === 'esp32' ? '#F0EFE8' : '#829D78'}
+                strokeWidth={selectedId === 'esp32' ? '2.5' : '1.5'}
               />
-              <text x="385" y="130" textAnchor="middle" fill="#4ade80" fontSize="15" fontWeight="bold">
-                ESP32
+              <text x="385" y="128" textAnchor="middle" fill="#829D78" fontSize="14" fontWeight="bold">
+                ESP32 Node
               </text>
-              <text x="385" y="152" textAnchor="middle" fill="#e2e8f0" fontSize="11">
-                DevKit v1 Controller
+              <text x="385" y="148" textAnchor="middle" fill="#F2F0E9" fontSize="11">
+                Future Edge Controller
               </text>
-              <text x="385" y="175" textAnchor="middle" fill="#94a3b8" fontSize="10">
-                JSON Telemetry Builder
+              <text x="385" y="170" textAnchor="middle" fill="#A4A69A" fontSize="10">
+                Builds JSON Telemetry
               </text>
               <rect
                 x="320"
-                y="192"
+                y="188"
                 width="130"
-                height="26"
-                rx="6"
-                fill={signalMode === 'cutoff' ? '#7f1d1d' : '#14532d'}
+                height="24"
+                rx="4"
+                fill={signalMode === 'cutoff' ? '#461F1B' : '#2B3527'}
               />
               <text
                 x="385"
-                y="209"
+                y="204"
                 textAnchor="middle"
-                fill={signalMode === 'cutoff' ? '#fca5a5' : '#86efac'}
+                fill={signalMode === 'cutoff' ? '#E5978E' : '#B4CCA9'}
                 fontSize="10"
                 fontWeight="bold"
               >
-                {signalMode === 'cutoff' ? 'GPIO 26: RELAY CUTOFF' : 'GPIO 26: RELAY ON'}
+                {signalMode === 'cutoff' ? 'D26: RELAY CUTOFF' : 'D26: RELAY ACTIVE'}
               </text>
             </g>
 
@@ -238,20 +248,20 @@ const FutureIoTDiagram = () => {
                 x="545"
                 y="115"
                 width="120"
-                height="100"
-                rx="12"
-                fill="#1e293b"
-                stroke={selectedId === 'wifi' ? '#67e8f9' : '#06b6d4'}
-                strokeWidth={selectedId === 'wifi' ? '3.5' : '2'}
+                height="98"
+                rx="6"
+                fill="#20231E"
+                stroke={selectedId === 'wifi' ? '#F0EFE8' : '#858E6C'}
+                strokeWidth={selectedId === 'wifi' ? '2.5' : '1.5'}
               />
-              <text x="605" y="155" textAnchor="middle" fill="#22d3ee" fontSize="14" fontWeight="bold">
+              <text x="605" y="152" textAnchor="middle" fill="#F2F0E9" fontSize="13" fontWeight="bold">
                 Wi-Fi
               </text>
-              <text x="605" y="176" textAnchor="middle" fill="#cbd5e1" fontSize="10">
+              <text x="605" y="172" textAnchor="middle" fill="#A4A69A" fontSize="10">
                 HTTP POST JSON
               </text>
-              <text x="605" y="194" textAnchor="middle" fill="#94a3b8" fontSize="9">
-                Every 10s
+              <text x="605" y="190" textAnchor="middle" fill="#7F8376" fontSize="9">
+                10s Interval
               </text>
             </g>
 
@@ -261,64 +271,63 @@ const FutureIoTDiagram = () => {
                 x="725"
                 y="95"
                 width="155"
-                height="140"
-                rx="12"
-                fill="#1e293b"
-                stroke={selectedId === 'backend' ? '#d8b4fe' : '#a855f7'}
-                strokeWidth={selectedId === 'backend' ? '3.5' : '2'}
+                height="138"
+                rx="6"
+                fill="#20231E"
+                stroke={selectedId === 'backend' ? '#F0EFE8' : '#A0AA87'}
+                strokeWidth={selectedId === 'backend' ? '2.5' : '1.5'}
               />
-              <text x="802" y="128" textAnchor="middle" fill="#c084fc" fontSize="13" fontWeight="bold">
+              <text x="802" y="126" textAnchor="middle" fill="#A0AA87" fontSize="13" fontWeight="bold">
                 FastAPI Backend
               </text>
-              <text x="802" y="150" textAnchor="middle" fill="#e2e8f0" fontSize="10">
+              <text x="802" y="146" textAnchor="middle" fill="#F2F0E9" fontSize="10">
                 /api/v1/iot/readings
               </text>
-              <text x="802" y="172" textAnchor="middle" fill="#cbd5e1" fontSize="10">
+              <text x="802" y="166" textAnchor="middle" fill="#A4A69A" fontSize="10">
                 SQLite + Isolation Forest
               </text>
               <text
                 x="802"
-                y="204"
+                y="198"
                 textAnchor="middle"
-                fill={signalMode === 'cutoff' ? '#f87171' : '#4ade80'}
+                fill={signalMode === 'cutoff' ? '#E5978E' : '#B4CCA9'}
                 fontSize="10"
                 fontWeight="bold"
               >
-                {signalMode === 'cutoff' ? 'ALERT RAISED!' : 'Normal Baseline'}
+                {signalMode === 'cutoff' ? 'ALERT CREATED' : 'NORMAL BASELINE'}
               </text>
             </g>
           </svg>
         </div>
 
-        {/* Component Inspector Card */}
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col justify-between space-y-4">
+        {/* Component Inspector */}
+        <div className="lg:col-span-4 bg-[#20231E] border border-[#2E332B] rounded-lg p-5 flex flex-col justify-between space-y-4">
           <div className="space-y-3">
-            <span className="inline-block px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">
+            <span className="inline-block px-2 py-0.5 rounded bg-[#292D27] border border-[#3E4439] text-[#A0AA87] text-[10px] font-mono-tech uppercase">
               {selected.badge}
             </span>
-            <h3 className="text-xl font-bold text-slate-800">{selected.title}</h3>
-            <p className="text-sm text-slate-600 leading-relaxed">{selected.detail}</p>
+            <h4 className="text-base font-semibold text-[#F2F0E9]">{selected.title}</h4>
+            <p className="text-xs text-[#A4A69A] leading-relaxed">{selected.detail}</p>
 
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
+            <div className="p-3 rounded-md bg-[#171916] border border-[#2E332B] text-xs space-y-2">
               <div>
-                <span className="font-bold text-slate-700">Interface / Pins:</span>
-                <p className="font-mono text-slate-600 mt-0.5">{selected.pins}</p>
+                <span className="text-[10px] uppercase tracking-wider text-[#7F8376]">Interface / Pins</span>
+                <p className="font-mono-tech text-[#F2F0E9] mt-0.5">{selected.pins}</p>
               </div>
-              <div className="pt-1 border-t border-slate-200">
-                <span className="font-bold text-slate-700">API Payload Mapping:</span>
-                <p className="font-mono text-slate-600 mt-0.5">{selected.payload}</p>
+              <div className="pt-2 border-t border-[#2E332B]">
+                <span className="text-[10px] uppercase tracking-wider text-[#7F8376]">API Payload Mapping</span>
+                <p className="font-mono-tech text-[#A0AA87] mt-0.5">{selected.payload}</p>
               </div>
             </div>
           </div>
 
-          <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 text-xs space-y-1">
-            <div className="font-bold text-blue-900 flex items-center gap-1.5">
-              <Wifi className="w-4 h-4" /> Wokwi Simulation Starter Ready
+          <div className="p-3 rounded-md bg-[#171916] border border-[#2E332B] text-xs space-y-1">
+            <div className="font-medium text-[#F2F0E9] flex items-center gap-1.5">
+              <Wifi className="w-3.5 h-3.5 text-[#A0AA87]" /> Wokwi Starter Reference
             </div>
-            <p className="text-blue-800">
-              Load <code className="font-mono">docs/iot-simulation/diagram.json</code> and{' '}
-              <code className="font-mono">docs/iot-simulation/sketch.ino</code> into Wokwi to test ESP32 Wi-Fi telemetry
-              without buying physical parts.
+            <p className="text-[#A4A69A] leading-relaxed">
+              Starter files live under <code className="font-mono-tech text-[#F2F0E9]">docs/iot-simulation/</code>{' '}
+              (<code className="font-mono-tech">diagram.json</code>, <code className="font-mono-tech">sketch.ino</code>).
             </p>
           </div>
         </div>
